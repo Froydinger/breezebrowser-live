@@ -378,7 +378,7 @@
       <button data-jump="general" class="on">General</button>
       <button data-jump="search">Search</button>
       <button data-jump="tabs">Tabs</button>
-      <button data-jump="nav">Aero</button>
+      <button data-jump="reminders">Reminders</button>
       <button data-jump="cloud">Breeze Cloud</button>
       <button data-jump="privacy">Privacy</button>
       <button data-jump="sounds">Sounds</button>
@@ -467,24 +467,14 @@
         <div class="row">
           <div>
             <div class="row-label">Search engine</div>
-            <div class="row-hint">Used by the address bar and new tab</div>
+            <div class="row-hint">Used by the address bar and new tab. Searches go directly to the selected provider; ChatGPT receives only the submitted query, not your page context.</div>
           </div>
           <select id="searchEngine">
-            <option value="spectra">Spectra</option>
-            <option value="google">Google</option>
+            <option value="google">Google (default)</option>
+            <option value="chatgpt">ChatGPT</option>
             <option value="duckduckgo">DuckDuckGo</option>
             <option value="bing">Bing</option>
             <option value="brave">Brave</option>
-          </select>
-        </div>
-        <div class="row">
-          <div>
-            <div class="row-label">New tab input</div>
-            <div class="row-hint">Choose what plain text does when it is not clearly a URL</div>
-          </div>
-          <select id="newTabInputMode">
-            <option value="ask">Ask Aero</option>
-            <option value="search">Search the web</option>
           </select>
         </div>
       </div>
@@ -568,156 +558,20 @@
         </div>
       </div>
     </section>
-    <div class="sec-eyebrow">Aero</div>
-    <section data-sec="nav">
-      <h2>Tasks</h2>
-      <p class="section-intro">Tasks are one-keystroke Aero superpowers. Type <code>/</code> in Aero, a new tab, or the address bar to see them, then <code>/research electric cars</code> to run one. Here's what Aero can do:</p>
-      <div class="card">
-        <div class="row">
-          <div>
-            <div class="row-label">/research</div>
-            <div class="row-hint">Digs through several sources and writes a sourced summary on its own "Research, wrapped." page.</div>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <div class="row-label">/summarize</div>
-            <div class="row-hint">TL;DR the page or video you're on — a one-line takeaway, then the key points.</div>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <div class="row-label">/factcheck</div>
-            <div class="row-hint">Verifies a claim against multiple sources and calls it true, false, or mixed.</div>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <div class="row-label">/youtube — Creator Tools</div>
-            <div class="row-hint">Analyzes the YouTube video you're on: title, thumbnail, packaging, and next-video ideas.</div>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="pluginCreatorTools" />
-            <span class="knob"></span>
-          </label>
-        </div>
-      </div>
-      <p class="section-intro">The toggle adds a one-click Creator Tools button to the Aero header whenever you're on a YouTube page. <code>/youtube</code> works either way.</p>
-    </section>
-    <section data-sec="nav">
-      
-      <div class="card">
-        <div class="row">
-          <div>
-            <div class="row-label">Your name</div>
-            <div class="row-hint">So the assistant can address you</div>
-          </div>
-          <input id="userName" type="text" placeholder="Optional" maxlength="40"
-            style="font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-active);border:none;border-radius:9px;padding:8px 12px;outline:none;width:160px" />
-        </div>
-        <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-          <div>
-            <div class="row-label">Custom instructions &amp; personality</div>
-            <div class="row-hint">Tell the AI how to behave, what you like, tone, etc.</div>
-          </div>
-          <textarea id="aiInstructions" rows="3" placeholder="e.g. Be concise and a little sarcastic. I'm a designer. Always give code in TypeScript."
-            style="font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-active);border:none;border-radius:10px;padding:10px 12px;outline:none;resize:vertical;width:100%"></textarea>
-        </div>
-        <div class="row" style="flex-direction:column;align-items:stretch;gap:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:16px">
-            <div style="flex:1">
-              <div class="row-label">Breeze Cloud</div>
-              <div class="row-hint">Aero is powered by <b>Breeze Cloud</b>. Your app does not store or expose a provider credential.</div>
-            </div>
-            <span id="aiCloudStatus" class="badge">Checking</span>
-          </div>
-        </div>
-        <div class="row" id="aiUsageRow">
-          <div style="flex:1;padding-right:16px">
-            <div class="row-label">Estimated usage</div>
-            <div class="row-hint" id="aiUsageHint">No usage yet. Text-token estimate for this Mac. Cloud limits reset daily.</div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">
-            <div id="aiUsageCost" style="font-size:16px;font-weight:600;color:var(--text)">~$0.00</div>
-            <div style="display:flex;gap:10px;align-items:center">
-              <span class="row-hint" style="font-size:11.5px;margin:0">Text only</span>
-              <button id="aiUsageReset" style="font-family:inherit;font-size:11.5px;color:var(--text-soft);background:var(--surface-active);border:none;border-radius:8px;padding:5px 10px;cursor:pointer;font-weight:500">Reset</button>
-            </div>
-          </div>
-        </div>
-        <div class="row" style="flex-direction:column;align-items:stretch;gap:12px">
-          <div>
-            <div class="row-label">Aero privacy</div>
-            <div class="row-hint">You control what is sent to Aero. When you ask, your message, conversation, attachments, and relevant page context may be sent through Breeze Cloud to OpenAI. The switches below allow Aero to request recent history, bookmarks, and other tab titles/domains when needed; they do not send everything with every message. Turn off any category or disable Aero entirely. Browsing alone does not send your pages to Aero.</div>
-          </div>
-          <div class="row">
-            <div><div class="row-label">Enable Aero</div><div class="row-hint">Turn off all Aero requests and controls. The Breeze logo opens Settings instead.</div></div>
-            <label class="toggle"><input type="checkbox" id="aeroEnabled" /><span class="knob"></span></label>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-label">Show Aero tips</div>
-              <div class="row-hint">Rotating suggestions in an empty Aero panel</div>
-            </div>
-            <label class="toggle">
-              <input type="checkbox" id="showNavTips" />
-              <span class="knob"></span>
-            </label>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-label">Use chat history in replies</div>
-              <div class="row-hint">Keep the current conversation connected, or make each message standalone.</div>
-            </div>
-            <label class="toggle">
-              <input type="checkbox" id="aiUseChatHistory" />
-              <span class="knob"></span>
-            </label>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-label">Include recent browsing history</div>
-              <div class="row-hint">Let Aero reference recently visited pages when you ask broad questions.</div>
-            </div>
-            <label class="toggle">
-              <input type="checkbox" id="aiIncludeHistory" />
-              <span class="knob"></span>
-            </label>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-label">Include bookmarks</div>
-              <div class="row-hint">Let Aero use saved sites as optional reference context.</div>
-            </div>
-            <label class="toggle">
-              <input type="checkbox" id="aiIncludeBookmarks" />
-              <span class="knob"></span>
-            </label>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-label">Include other open tabs</div>
-              <div class="row-hint">Let Aero see titles and domains for tabs you did not explicitly @ add.</div>
-            </div>
-            <label class="toggle">
-              <input type="checkbox" id="aiIncludeOpenTabs" />
-              <span class="knob"></span>
-            </label>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <div class="row-label">Web search &amp; browsing</div>
-            <div class="row-hint">When the assistant needs live info or has to act for you, it opens sites and your default search engine in real tabs, reads the results, clicks, and types — all agentically in your own browser.</div>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section data-sec="nav">
+    <div class="sec-eyebrow">Reminders</div>
+    <section data-sec="reminders" id="reminders">
       <h2>Reminders</h2>
+      <form class="card" id="reminder-form">
+        <div class="row">
+          <label>Reminder <input id="new-reminder-label" maxlength="160" required /></label>
+          <label>Minutes <input id="new-reminder-delay" type="number" value="20" min="1" max="10080" required /></label>
+          <button type="submit" class="dz-btn" id="add-reminder">Add reminder</button>
+        </div>
+        <p class="row-hint" id="new-reminder-status" role="status" style="margin:0 16px 12px"></p>
+      </form>
       <div class="card" id="reminder-list">
         <div class="row" id="reminder-empty">
-          <div class="row-hint">No active reminders. Ask Aero to remind you — e.g. "remind me in 20 minutes to call mom" — and they'll show up here.</div>
+          <div class="row-hint">No active reminders.</div>
         </div>
       </div>
     </section>
@@ -765,10 +619,6 @@
           <label class="toggle"><input type="checkbox" data-cloud-category="history" /><span class="knob"></span></label>
         </div>
         <div class="row cloud-category">
-          <div><div class="row-label">Aero chats</div><div class="row-hint">Conversation text, titles, and source links</div></div>
-          <label class="toggle"><input type="checkbox" data-cloud-category="chats" /><span class="knob"></span></label>
-        </div>
-        <div class="row cloud-category">
           <div><div class="row-label">Reminders</div><div class="row-hint">Reminder text, time, and repeat setting</div></div>
           <label class="toggle"><input type="checkbox" data-cloud-category="reminders" /><span class="knob"></span></label>
         </div>
@@ -786,14 +636,13 @@
         <details>
           <summary>Privacy Policy</summary>
           <p><b>Account.</b> Supabase processes your email or Google account identity to sign you in. Breeze does not receive your Google password.</p>
-          <p><b>Optional sync.</b> Bookmarks, open tab URLs and titles, browsing history, Aero conversation text and source links, and reminders sync only when you enable each category. Sync starts off. The password vault, private tabs, cookies, and website storage are never synced. Turning a category off stops future syncing but keeps its existing cloud copy. Signing out clears selected synced copies from this Mac; deleting the account removes cloud data.</p>
-          <p><b>Aero.</b> When you send a Aero request, its prompt and relevant chat or page context are sent through Breeze Cloud on Cloudflare and may be processed by OpenAI to produce a response. Breeze does not sell personal data or use it for advertising. Websites you visit receive normal connection data directly from your browser.</p>
+          <p><b>Optional sync.</b> Bookmarks, open tab URLs and titles, browsing history, and reminders sync only when you enable each category. Sync starts off. The password vault, private tabs, cookies, and website storage are never synced. Turning a category off stops future syncing but keeps its existing cloud copy. Signing out clears selected synced copies from this Mac; deleting the account removes cloud data.</p>
+          <p><b>Browsing and search.</b> Websites receive normal connection data from your browser. Your submitted search goes straight to the engine you choose, under its own privacy policy. Breeze does not sell personal data or use it for advertising.</p>
           <p><b>Control.</b> You can leave sync off, export cloud data, sign out, or delete your account in Settings. Contact <a class="key-link" href="mailto:jake@winthenight.info">jake@winthenight.info</a> for privacy requests.</p>
         </details>
         <details>
           <summary>Terms of Service</summary>
           <p>Breeze Cloud accounts are optional. You are responsible for securing your account and device. Enable only the data categories you want stored with your account. You can export or delete account data in Settings; turning off sync does not remove an existing cloud copy.</p>
-          <p>Aero uses AI services and can return incomplete or inaccurate information. Verify important claims yourself. Breeze and connected services may change or be unavailable. Do not rely on Aero or reminders for emergencies or safety-critical needs.</p>
           <p>Effective September 25, 2026. Questions: <a class="key-link" href="mailto:jake@winthenight.info">jake@winthenight.info</a>.</p>
         </details>
       </div>
@@ -1008,24 +857,8 @@
       </div>
       <div class="card" id="faq">
         <details>
-          <summary>How does Aero work?</summary>
-          <p>Press <b>⌘E</b> to open it. It uses <b>Breeze Cloud</b> for chat, page understanding, web research, browser actions, and reminders.</p>
-        </details>
-        <details>
-          <summary>Run a Task with <code>/</code></summary>
-          <p>Type <code>/</code> in Aero, a new tab, or the address bar to open the <b>Tasks</b> menu — one-keystroke Aero superpowers. <code>/research</code> reads several sources into a sourced summary, <code>/summarize</code> TL;DRs the page you're on, <code>/factcheck</code> verifies a claim, and <code>/youtube</code> runs Creator Tools on a video. Pick one and add your prompt, e.g. <code>/research the best ebikes</code>. See the <b>Tasks</b> tab for the full list.</p>
-        </details>
-        <details>
-          <summary>Use the AI on selected text</summary>
-          <p>Open the assistant (⌘E), then highlight any text on the page. It appears as a chip above the input and becomes the focus of your next question. Hit the magnifier on the chip to web-search that exact text instead.</p>
-        </details>
-        <details>
           <summary>Search the web</summary>
-          <p>Just ask — when a question needs live info, Aero opens your default search engine in a tab, reads the results, and answers with sources. Spectra is the default search engine, and you can change it in Settings. Web browsing uses your normal browser; AI requests go through Breeze Cloud.</p>
-        </details>
-        <details>
-          <summary>Set a reminder</summary>
-          <p>Just tell the assistant: "remind me in 20 minutes to call mom." Breeze fires a native notification when it's time, and the reminder shows up under the <b>Reminders</b> tab where you can cancel it. (Notifications must be allowed — see Privacy above.)</p>
+          <p>Type an address to visit it, or type anything else to search. Google is the default. Choose another engine in Settings → Search. ChatGPT opens its own website; Breeze does not embed an assistant.</p>
         </details>
         <details>
           <summary>Pin sites &amp; make tab groups</summary>
@@ -1033,7 +866,7 @@
         </details>
         <details>
           <summary>Shortcuts cheat-sheet</summary>
-          <p><b>⌘T</b> new tab · <b>⇧⌘T</b> new chat · <b>⌥⌘T</b> private tab · <b>⇧⌘N</b> private window · <b>⌘W</b> close tab · <b>⌘L</b> address bar · <b>/</b> open the Tasks menu (in Aero, a new tab, or the address bar) · <b>Shift-Enter</b> force web search from the address/new-tab field · <b>⌘F</b> find · <b>⌘G</b> next match · <b>⇧⌘G</b> previous match · <b>⌘R</b> reload · <b>⌘[</b> back · <b>⌘]</b> forward · <b>⌘S</b> sidebar · <b>⌘E</b> Aero · <b>⇧⌘D</b> cycle theme · <b>⌘Y</b> history · <b>⌥⌘B</b> bookmarks · <b>⇧⌘J</b> downloads.</p>
+          <p><b>⌘T</b> new tab · <b>⌥⌘T</b> private tab · <b>⇧⌘N</b> private window · <b>⌘W</b> close tab · <b>⌘L</b> address bar · <b>Shift-Enter</b> force web search from the address/new-tab field · <b>⌘F</b> find · <b>⌘G</b> next match · <b>⇧⌘G</b> previous match · <b>⌘R</b> reload · <b>⌘[</b> back · <b>⌘]</b> forward · <b>⌘S</b> sidebar · <b>⇧⌘D</b> cycle theme · <b>⌘Y</b> history · <b>⌥⌘B</b> bookmarks · <b>⇧⌘J</b> downloads.</p>
         </details>
         <details>
           <summary>A site looks broken</summary>
@@ -1041,7 +874,7 @@
         </details>
         <details>
           <summary>Privacy &amp; your data</summary>
-          <p>History, generated images, and saved passwords live on this Mac; passwords use your system keychain. Incognito tabs (⌘⇧N) keep nothing and wipe on close. Breeze does not store a provider credential in the app. When you ask Aero for help, the prompt and relevant page/tab/image context are sent through Breeze Cloud to a supported AI service, with daily fair-use limits.</p>
+          <p>History and passwords stay on this Mac unless you opt in to history sync. Passwords use macOS and are not synced by Breeze. Private browsing does not save history or website data after the private session closes.</p>
         </details>
       </div>
     </section>
@@ -1145,7 +978,7 @@
     // Back-compat: other code (and the native bridge) still calls showTab(name).
     function showTab(name) {
       const alias = { ai: 'nav', browsing: 'tabs', notifications: 'sounds', plugins: 'nav',
-                      reminders: 'nav', performance: 'tabs', system: 'general' };
+                      reminders: 'reminders', performance: 'tabs', system: 'general' };
       jumpTo(alias[name] || name);
     }
     document.querySelectorAll('#settings-nav button').forEach((b) =>
@@ -1214,9 +1047,7 @@
       document.getElementById('clock24').checked = !!settings.clock24;
       document.getElementById('showGreeting').checked = settings.showGreeting !== false;
       document.getElementById('newTabSuggestions').checked = settings.newTabSuggestions !== false;
-      document.getElementById('searchEngine').value = settings.searchEngine || 'spectra';
-      document.getElementById('newTabInputMode').value = settings.newTabInputMode || 'ask';
-      document.getElementById('pluginCreatorTools').checked = !!settings.pluginCreatorTools;
+      document.getElementById('searchEngine').value = settings.searchEngine || 'google';
       const adMode = settings.adblockEnabled === false || settings.adblockMode === 'off'
         ? 'off'
         : ((settings.adblockMode === 'advanced' || settings.adblockMode === 'extreme') ? 'advanced' : 'on');
@@ -1239,63 +1070,18 @@
         b.classList.toggle('on', b.dataset.v === (settings.pinSize || 'large')));
       document.getElementById('tabSleepHours').value = String(settings.tabSleepHours ?? 1);
       document.getElementById('maxLiveTabs').value = String(settings.maxLiveTabs ?? 12);
-      document.getElementById('showNavTips').checked = !settings.hideNavTips;
       renderAdblockExceptions();
       document.getElementById('autoPip').checked = settings.autoPip !== false;
       document.getElementById('keepPinnedAppsAwake').checked = settings.keepPinnedAppsAwake !== false;
       document.getElementById('restoreTabs').value = 'ask';
-      // AI fields: don't clobber while the user is actively typing in them
+      // Don't overwrite input while it is being edited.
       const ae = document.activeElement;
       const set2 = (id, val) => { const el = document.getElementById(id); if (el && el !== ae) el.value = val || ''; };
       set2('userName', settings.userName);
-      set2('aiInstructions', settings.aiInstructions);
-      document.getElementById('aeroEnabled').checked = settings.aeroEnabled !== false;
-      document.getElementById('aiUseChatHistory').checked = settings.aiUseChatHistory !== false;
-      document.getElementById('aiIncludeHistory').checked = settings.aiIncludeHistory !== false;
-      document.getElementById('aiIncludeBookmarks').checked = settings.aiIncludeBookmarks !== false;
-      document.getElementById('aiIncludeOpenTabs').checked = settings.aiIncludeOpenTabs !== false;
-      const cloudStatus = document.getElementById('aiCloudStatus');
-      if (cloudStatus) cloudStatus.textContent = settings.aiCloudEnabled ? 'Connected' : 'Not configured';
 
       renderPerms();
       renderReminders();
-      renderAIUsage();
     }
-
-    // ---- AI usage estimate ------------------------------------------------
-    // Breeze Cloud pricing (USD per 1M tokens). Local estimate only.
-    const AI_PRICE_IN = 0.75, AI_PRICE_OUT = 4.50;
-    function fmtTokens(n) {
-      if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
-      return String(n || 0);
-    }
-    function renderAIUsage() {
-      const inTok = settings.aiUsageInput || 0;
-      const outTok = settings.aiUsageOutput || 0;
-      const cost = (inTok / 1e6) * AI_PRICE_IN + (outTok / 1e6) * AI_PRICE_OUT;
-      const costEl = document.getElementById('aiUsageCost');
-      const hintEl = document.getElementById('aiUsageHint');
-      if (!costEl || !hintEl) return;
-      costEl.textContent = '~$' + cost.toFixed(cost >= 1 ? 2 : 4);
-      if (!inTok && !outTok) {
-        hintEl.textContent = 'No usage yet. Text-token estimate for this Mac. Cloud limits reset daily.';
-      } else {
-        let since = '';
-        if (settings.aiUsageSince) {
-          try { since = ' · since ' + new Date(settings.aiUsageSince).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch {}
-        }
-        hintEl.textContent = `${fmtTokens(inTok)} in · ${fmtTokens(outTok)} out${since}. Text-token estimate for this Mac.`;
-      }
-    }
-    (function () {
-      const reset = document.getElementById('aiUsageReset');
-      if (reset) reset.addEventListener('click', () => {
-        settings.aiUsageInput = 0; settings.aiUsageOutput = 0; settings.aiUsageSince = Date.now();
-        if (typeof breezeInternal.resetAIUsage === 'function') breezeInternal.resetAIUsage();
-        renderAIUsage();
-      });
-    })();
 
     // Per-site ad-block exceptions, set by the address-bar shield. Listed here so
     // they can be found and undone from one place instead of only on the site itself.
@@ -1455,8 +1241,6 @@
     document.getElementById('showGreeting').addEventListener('change', (e) => set('showGreeting', e.target.checked));
     document.getElementById('newTabSuggestions').addEventListener('change', (e) => set('newTabSuggestions', e.target.checked));
     document.getElementById('searchEngine').addEventListener('change', (e) => set('searchEngine', e.target.value));
-    document.getElementById('newTabInputMode').addEventListener('change', (e) => set('newTabInputMode', e.target.value));
-    document.getElementById('pluginCreatorTools').addEventListener('change', (e) => set('pluginCreatorTools', e.target.checked));
     document.getElementById('adblockModeSelect').addEventListener('change', (e) => {
       const mode = e.target.value;
       set('adblockEnabled', mode !== 'off');
@@ -1480,25 +1264,19 @@
       b.addEventListener('click', () => set('pinSize', b.dataset.v)));
     document.getElementById('tabSleepHours').addEventListener('change', (e) => set('tabSleepHours', Number(e.target.value)));
     document.getElementById('maxLiveTabs').addEventListener('change', (e) => set('maxLiveTabs', Number(e.target.value)));
-    document.getElementById('showNavTips').addEventListener('change', (e) => set('hideNavTips', !e.target.checked));
     document.getElementById('autoPip').addEventListener('change', (e) => set('autoPip', e.target.checked));
     document.getElementById('keepPinnedAppsAwake').addEventListener('change', (e) => set('keepPinnedAppsAwake', e.target.checked));
     document.getElementById('whatsnew-row').addEventListener('click', () => { location.href = 'updates.html'; });
     document.getElementById('restoreTabs').addEventListener('change', (e) => set('restoreTabs', e.target.value));
     document.getElementById('passwords-row').addEventListener('click', () => { location.href = 'passwords.html'; });
-    document.getElementById('aeroEnabled').addEventListener('change', (e) => set('aeroEnabled', e.target.checked));
-    document.getElementById('aiUseChatHistory').addEventListener('change', (e) => set('aiUseChatHistory', e.target.checked));
-    document.getElementById('aiIncludeHistory').addEventListener('change', (e) => set('aiIncludeHistory', e.target.checked));
-    document.getElementById('aiIncludeBookmarks').addEventListener('change', (e) => set('aiIncludeBookmarks', e.target.checked));
-    document.getElementById('aiIncludeOpenTabs').addEventListener('change', (e) => set('aiIncludeOpenTabs', e.target.checked));
 
-    // AI text fields — debounced save so we don't spam on every keystroke
-    let aiSaveTimer = null;
-    ['userName', 'aiInstructions'].forEach((id) => {
+    // Debounce the greeting name save.
+    let nameSaveTimer = null;
+    ['userName'].forEach((id) => {
       document.getElementById(id).addEventListener('input', (e) => {
-        clearTimeout(aiSaveTimer);
+        clearTimeout(nameSaveTimer);
         const key = id, val = e.target.value;
-        aiSaveTimer = setTimeout(() => { settings[key] = val; breezeInternal.setSetting(key, val); }, 400);
+        nameSaveTimer = setTimeout(() => { settings[key] = val; breezeInternal.setSetting(key, val); }, 400);
       });
     });
 
@@ -1575,6 +1353,23 @@
       }
       renderNotifs();
     }
+
+    document.getElementById('reminder-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const input = document.getElementById('new-reminder-label');
+      const status = document.getElementById('new-reminder-status');
+      const button = document.getElementById('add-reminder');
+      button.disabled = true;
+      try {
+        const result = await breezeInternal.addReminder(input.value, Number(document.getElementById('new-reminder-delay').value));
+        status.textContent = result.ok ? 'Reminder set.' : result.error;
+        if (result.ok) input.value = '';
+      } catch {
+        status.textContent = 'Unable to set the reminder.';
+      } finally {
+        button.disabled = false;
+      }
+    });
 
     // ----- active reminders -----
     function fmtWhen(ts) {

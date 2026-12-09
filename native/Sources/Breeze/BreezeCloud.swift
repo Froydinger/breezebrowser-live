@@ -13,7 +13,9 @@ struct BreezeCloudSyncPreferences: Codable {
     var chats = false
     var reminders = false
 
-    static let collections = ["bookmarks", "tabs", "history", "chats", "reminders"]
+    static let collections = ["bookmarks", "tabs", "history", "reminders"]
+    // Retain the existing export/account-deletion contract without syncing archived chats.
+    static let exportCollections = collections + ["chats"]
 
     init(json: [String: Any] = [:]) {
         bookmarks = json["bookmarks"] as? Bool ?? false
@@ -351,7 +353,7 @@ final class BreezeCloud: NSObject {
     }
 
     func signOut() async {
-        let enabled = BreezeCloudSyncPreferences.collections.filter { preferences.enabled($0) }
+        let enabled = BreezeCloudSyncPreferences.exportCollections.filter { preferences.enabled($0) }
         if signedIn { _ = try? await request("POST", projectURL + "/auth/v1/logout", body: [:], token: try? await validAccessToken()) }
         session = [:]
         preferences = BreezeCloudSyncPreferences()
@@ -364,7 +366,7 @@ final class BreezeCloud: NSObject {
         try requireSignedIn()
         let token = try await validAccessToken()
         _ = try await request("POST", projectURL + "/functions/v1/delete-account", body: [:], token: token)
-        clearLocalSyncedData(BreezeCloudSyncPreferences.collections)
+        clearLocalSyncedData(BreezeCloudSyncPreferences.exportCollections)
         session = [:]
         preferences = BreezeCloudSyncPreferences()
         syncState = BreezeCloudSyncState()
@@ -377,7 +379,7 @@ final class BreezeCloud: NSObject {
         try requireSignedIn()
         let token = try await validAccessToken()
         var collections: [String: Any] = [:]
-        for name in BreezeCloudSyncPreferences.collections {
+        for name in BreezeCloudSyncPreferences.exportCollections {
             let rows = try await request("GET", projectURL + "/rest/v1/breeze_sync_collections?select=payload&user_id=eq.\(userID)&collection=eq.\(name)&limit=1", token: token)
             let values = rows as? [[String: Any]] ?? []
             collections[name] = values.first?["payload"] ?? ["formatVersion": 1, "entries": [], "deletedIds": []]

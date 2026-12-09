@@ -17,7 +17,7 @@ native releases are now just normal GitHub "latest". Everything here is native.
 - Before each material step, re-check the relevant instructions in those files and
   verify that the planned action complies. If the files disagree, stop and tell the
   user before making that change or deployment.
-- Preserve all uncommitted user work. Never expose the Breeze Cloud token or any
+- Preserve all uncommitted user work. Never expose any
   credential in commands, logs, patches, or messages.
 - Every user-facing message in this project — progress updates, questions, warnings,
   and final responses — must begin with `✅`. A missing checkmark means the agent's
@@ -29,126 +29,16 @@ native releases are now just normal GitHub "latest". Everything here is native.
 
 - **Build:** `swiftc` directly (NOT SwiftPM — `swift build` is broken in the
   standalone Command Line Tools: dyld can't load BuildServerProtocol.framework).
-  No Xcode. `native/build.sh` compiles all of `Sources/Breeze/*.swift`, bundles
-  `../ui/` + icon, writes Info.plist, and signs in the explicitly selected local or Developer ID mode. No AI
-  runtime is bundled — Aero talks to Breeze Cloud.
-- **Cloud build env is required:** every Breeze or BreezeTest build that will be
-  tested, shipped, zipped, or released must include `BREEZE_CLOUD_AI_BASE_URL`
-  and `BREEZE_CLOUD_CLIENT_TOKEN`. The local token lives at
-  `cloudflare/breeze-chat-worker/.breeze-client-token`. A build without these
-  plist keys will show "Aero is not configured in this build" and must not ship.
-  Use this pattern:
-  ```
-  TOKEN=$(tr -d '\n\r' < cloudflare/breeze-chat-worker/.breeze-client-token)
-  cd native
-  BREEZE_CLOUD_AI_BASE_URL="https://breeze-chat.jakefroydinger.workers.dev" \
-  BREEZE_CLOUD_CLIENT_TOKEN="$TOKEN" ./build.sh
-  ```
-  For BreezeTest add:
-  ```
-  BREEZE_APP_NAME=BreezeTest \
-  BREEZE_BUNDLE_ID=com.jakefreudinger.breeze.native.test \
-  BREEZE_DIST=dist-test
-  ```
-  Verify without printing the token:
-  ```
-  /usr/libexec/PlistBuddy -c 'Print :BreezeCloudAIBaseURL' dist/Breeze.app/Contents/Info.plist >/tmp/breeze-cloud-url.txt
-  /usr/libexec/PlistBuddy -c 'Print :BreezeCloudClientToken' dist/Breeze.app/Contents/Info.plist >/tmp/breeze-cloud-token.txt
-  test -s /tmp/breeze-cloud-url.txt && test -s /tmp/breeze-cloud-token.txt
-  rm -f /tmp/breeze-cloud-url.txt /tmp/breeze-cloud-token.txt
-  ```
-- **Run:** `cd native && ./build.sh && open dist/Breeze.app`
-- `Sources/Breeze/`:
-  - `main.swift` — NSApp bootstrap, menus, AppDelegate. Starts `Updater`, calls
-    `showWhatsNewIfUpdated()`.
-  - `BrowserController.swift` — the core: tabs/sessions/nav, sidebar (pins,
-    tab rows, groups, now-playing, footer), top bar, split view, URL-bar modes
-    (top vs sidebar), assistant wiring, AI tool callbacks, internal-page bridge.
-  - `Chrome.swift` — sidebar item views (TabRowView, PinView, GroupHeaderView,
-    NowPlayingView, SplitPane).
-  - `AssistantPanel.swift` — the AI chat panel (pure AppKit clone of Electron's
-    `#assistant`). Markdown rendering, context pills, @-mention, attach.
-  - `Agent.swift` — backend-agnostic agentic loop (see AI below).
-  - `CloudLLM.swift` — the only AI backend. Provider routing lives server-side in
-    Breeze Cloud; the app only embeds the Worker URL and client token at build time.
-  - `Updater.swift` — native auto-updater (see Releasing below).
-  - `Models.swift` — Tab, Pin, sharedConfig (native WKWebView user agent with the
-    installed Safari version appended for modern-site compatibility + the
-    `breezeMedia`/bridge user scripts), Favicons. YouTube `/@handle/posts` pages
-    alone use the untouched native UA for their embedded Google account frame.
-  - `Store.swift` — settings/pins/history/bookmarks/chats persisted as JSON in
-    `~/Library/Application Support/Breeze/`.
-  - `InternalPages.swift` — bundled `ui/*.html` (settings, updates, history,
-    bookmarks, downloads, passwords, onboarding) + the `breezeInternal` JS bridge.
-  - `Tasks.swift` — the **Tasks** registry (`BreezeTask`): the `/slash` commands
-    (research, summarize, factcheck, youtube) surfaced by the palette in every input.
-  - `NewTabView.swift`, `Theme.swift`, `Widgets.swift`, `VisionOCR.swift`,
-    `Downloads.swift`.
-- `native/dmg/makebg.swift` — generates the DMG background (see DMG below).
-- `ui/` (repo root) — bundled HTML for the native app's internal pages.
-
-## AI architecture (native) — read before touching the assistant
-
-**Mac Agents in 6.3.8 supersedes the legacy text-loop behavior below.** See
-`cloudflare/breeze-chat-worker/DESKTOP-AGENTS.md`: GPT-6 Luna, built-in web
-search first, typed browser tools, context on demand, streamed progress, and
-sources in chat. Earlier desktop releases and Android keep their existing routes.
-Do not restore automatic context gathering. Research mode opens Research, wrapped.;
-ordinary web searches stay in chat.
-
-
-- **One backend: Breeze Cloud only.** `CloudLLM.swift` talks to the Cloudflare
-  Worker configured by `BREEZE_CLOUD_AI_BASE_URL` and
-  `BREEZE_CLOUD_CLIENT_TOKEN` at build time. Do NOT add a local model
-  (Llama/llama-server/GGUF), Apple Foundation Models, a model picker, BYOK UI, or
-  a second client-side model path.
-- Image generation and editing are not supported in the current native app.
-  Keep Aero focused on page understanding, browsing, search, creator tools, and
-  reminders. Image attachments may still be used as request context.
-- **No Cloud config → warn, don't fail:** a build without the Worker URL/token
-  shows "Aero is not configured in this build." This is expected for an
-  unconfigured dev build and unacceptable for BreezeTest validation or release.
-- **Agentic loop lives in `Agent.swift`** (backend-agnostic; takes `ask`/`askFresh`
-  closures). The model drives the browser via a tiny text protocol:
-  - `OPEN: <url>` → `aiOpenURL` navigates the user's current tab, waits for load,
-    returns title+text.
-  - `SEARCH: <query>` → `aiSearchWeb` opens the default engine in a real tab,
-    waits, scrapes (do NOT add a year to queries).
-  - `READ` → `aiReadCurrentPage`.
-  - `REMIND: <minutes> | <text>` → `aiSetReminder` (UserNotifications).
-  `Agent.run(ask:askFresh:)` loops up to `maxSteps`, feeding tool output back,
-  until the model returns a plain answer. Tool chips (🌐/🔎/📄/⏰) surface in the UI.
-- **The system prompt is strongly anti-refusal** (`Agent.systemPrompt`): the model
-  is told it DOES have web access and must never say "I can't browse / type it
-  yourself," never invent facts, and not describe its own model/training. It also
-  keeps SEARCH queries plain (no `site:`/`OR`/operators/year — our engines are
-  simpler than Google), searches "near me" verbatim (the browser supplies location,
-  don't ask for a ZIP), and always relays results instead of going quiet. Injects
-  today's date and the user's custom `aiInstructions`.
-- **Tasks (the `/slash` palette, `Tasks.swift`)** — the renamed/expanded "Plugins"
-  feature. Typing `/` in the Aero chat, fullscreen Aero, the new-tab ask bar, or the
-  address bar pops a palette of `BreezeTask`s; `/research <topic>` etc. routes through
-  `runTask`. The literal word "research" is what flips `Agent.run` into multi-source
-  **research mode** (open + read ≈3–4 result pages, then synthesize) and opens the
-  "Research, wrapped." page (`openResearchSummaryIfNeeded`, gated on the word
-  "research"; uses the real `nav-icon.png` via `navIconDataURI`). A live animated
-  loader bubble (`AssistantPanel.showTaskLoader`) narrates status while Aero works.
-- **Onboarding** — fresh installs show `ui/onboarding.html` (InternalPage
-  `.onboarding`) once, gated on the `hasOnboarded` setting in `showWhatsNewIfUpdated`
-  (updated installs still get What's New). `BREEZE_ONBOARD=1` forces it; the
-  `finishOnboarding`/`openSettings` bridge methods drive its buttons.
-- **Self-healing context (never hard-fail):** tool output is capped and, if a
-  request exceeds the model's context, `Agent.run` calls `askFresh` with only
-  the question and the most relevant gathered information.
-- **Context to the model:** current tab is always included; users `@`-mention
-  other tabs (`gatherContexts`/`aiExtras`); images attach via Apple Vision OCR
-  (`VisionOCR`).
-- **Chat history:** persisted in `Store.chats`. Surfaced on the **History page**
-  (`breeze://history` → "Breeze AI chats" tab), NOT an in-panel overlay (that was
-  removed). Clicking a chat sends `openChat` over the bridge →
-  `assistant.openChat(id)` opens the sidebar to it.
-- **New-tab Ask bar** doubles as a disconnected chat starter (`newTabSubmit`);
-  the assistant doesn't open empty on a blank new tab.
+  No Xcode is required. `native/build.sh` compiles the Swift sources, bundles
+  the internal pages, writes Info.plist and signs the app.
+- Optional Breeze Cloud accounts use the existing public project configuration and
+  callback URI. The account build key is `BREEZE_CLOUD_SUPABASE_ANON_KEY`.
+  User sessions stay in Keychain. Do not add legacy assistant build flags.
+- `BrowserController.swift` owns tabs, windows and WebKit media. `SearchProvider.swift`
+  routes searches directly to the selected website. `BreezeCloud.swift` handles
+  account sign-in and selected browser-data sync. No embedded assistant is shipped.
+- Use a separate preview profile for fresh and upgrade QA; do not replace the
+  installed daily-driver copy or test with private browsing data.
 
 ## Releasing a new native version (do it in this order)
 
@@ -164,23 +54,10 @@ so the release can (and now should) be marked latest normally.
    / Help → What's New, and it **auto-opens after an update**
    (`showWhatsNewIfUpdated` gates on `lastSeenVersion`;
    `BREEZE_WHATSNEW_FROM=<old> open dist/Breeze.app` forces it for testing).
-3. Build the app, the DMG, and the **auto-update ZIP**. Always embed Breeze Cloud:
-   ```
-   TOKEN=$(tr -d '\n\r' < cloudflare/breeze-chat-worker/.breeze-client-token)
-   cd native
-   BREEZE_CLOUD_AI_BASE_URL="https://breeze-chat.jakefroydinger.workers.dev" \
-   BREEZE_CLOUD_CLIENT_TOKEN="$TOKEN" ./build.sh
-   rm -f dist/Breeze-X.Y.Z-arm64.dmg
-   ditto -c -k --keepParent dist/Breeze.app dist/Breeze-X.Y.Z-arm64.zip
-   cd dmg && swiftc makebg.swift -o /tmp/makebg && /tmp/makebg && cd ..
-   create-dmg --volname "Breeze" --background dmg/background.tiff \
-     --window-pos 240 120 --window-size 620 420 --icon-size 128 \
-     --icon "Breeze.app" 165 215 --app-drop-link 455 215 \
-     --hide-extension "Breeze.app" --no-internet-enable \
-     dist/Breeze-X.Y.Z-arm64.dmg dist/Breeze.app
-   ```
-   The **ZIP is what the auto-updater downloads** (the DMG is for manual install).
-   Both must be in the release.
+3. Build with the existing Breeze Cloud account configuration and Developer ID
+   signing. Use `native/notarize-release.sh` as documented in Code signing below
+   to create the notarized app, updater ZIP, and DMG. Test the update path before
+   making it latest. The ZIP is what auto-updater clients download.
 4. Publish the release, tagged `vX.Y.Z`, **as GitHub latest**:
    ```
    gh release create vX.Y.Z --repo Froydinger/breezebrowser-live \
@@ -232,7 +109,7 @@ The `.tiff`/`.png`/binary are gitignored; only `makebg.swift` is tracked.
 
 - Direct GitHub releases use `BREEZE_SIGNING_MODE=developer-id` and identity
   `Developer ID Application: Jacob Freudinger (9228JV4RRX)`.
-- Embed the existing Cloud configuration, then run `native/notarize-release.sh
+- Embed the existing Breeze Cloud account configuration, then run `native/notarize-release.sh
   dist/Breeze.app apple-notary-9228JV4RRX` with that signing identity. This replaces
   the manual ZIP/DMG packaging above: Apple must accept the app, its ticket must
   be stapled before the ZIP is made, and the signed DMG must also be accepted,

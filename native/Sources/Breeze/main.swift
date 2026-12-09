@@ -167,9 +167,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !savedOpenTabsForTermination {
             saveRestorableOpenTabs()
         }
-        for b in browsers {
-            b.llm.shutdown()
-        }
     }
 
     private func saveRestorableOpenTabs() {
@@ -209,7 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browsers.append(b)
     }
     @objc func newTab() { (activeBrowser ?? makeBrowser()).openNewTab() }
-    @objc func newChatTab() { (activeBrowser ?? makeBrowser()).newFullscreenChat() }
     @objc func newPrivateTab() { (activeBrowser ?? makeBrowser()).openNewTab(isPrivate: true) }
     @objc func closeTab() { if let t = activeBrowser?.current { activeBrowser?.closeTab(t) } }
     @objc func focusAddr() {
@@ -227,7 +223,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func findNext() { activeBrowser?.findNextMatch() }
     @objc func findPrevious() { activeBrowser?.findPrevious() }
     @objc func toggleSidebar() { activeBrowser?.toggleSidebar() }
-    @objc func toggleAssistant() { activeBrowser?.toggleAssistant() }
     @objc func cycleTheme() { activeBrowser?.cycleThemeSetting() }
     @objc func freeUpMemory() { activeBrowser?.freeUpMemory(userInitiated: true) }
     @objc func openSettings() { activeBrowser?.openInternal(.settings) }
@@ -241,14 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let b = BrowserController(initialContent: restorableBrowsers().isEmpty ? .restoredSession : .newTab)
         browsers.append(b)
         return b
-    }
-    @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(AppDelegate.toggleAssistant) {
-            if activeBrowser?.current?.isChatTab == true {
-                return false
-            }
-        }
-        return true
     }
 }
 
@@ -285,7 +272,6 @@ let fileMenu = NSMenu(title: "File")
     fileMenu.addItem(mi("New Window", #selector(AppDelegate.newWindow), "n"))
     fileMenu.addItem(mi("New Private Window", #selector(AppDelegate.newPrivateWindow), "N", [.command, .shift]))
     fileMenu.addItem(mi("New Tab", #selector(AppDelegate.newTab), "t"))
-    fileMenu.addItem(mi("New Chat", #selector(AppDelegate.newChatTab), "T", [.command, .shift]))
     fileMenu.addItem(mi("New Private Tab", #selector(AppDelegate.newPrivateTab), "t", [.command, .option]))
     fileMenu.addItem(mi("Close Tab", #selector(AppDelegate.closeTab), "w"))
     fileMenu.addItem(.separator())
@@ -321,7 +307,6 @@ viewMenu.addItem(mi("Zoom Out", #selector(AppDelegate.zoomOut), "-"))
 viewMenu.addItem(mi("Actual Size", #selector(AppDelegate.resetZoom), "0"))
 viewMenu.addItem(.separator())
 viewMenu.addItem(mi("Toggle Sidebar", #selector(AppDelegate.toggleSidebar), "s"))
-viewMenu.addItem(mi("Toggle Assistant", #selector(AppDelegate.toggleAssistant), "e"))
 viewMenu.addItem(mi("Cycle Theme", #selector(AppDelegate.cycleTheme), "d", [.command, .shift]))
 viewMenu.addItem(.separator())
 viewMenu.addItem(mi("Free Up Memory", #selector(AppDelegate.freeUpMemory), "k", [.command, .shift]))

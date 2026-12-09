@@ -227,6 +227,10 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.4.0', icon: 'search-check', title: 'Breeze gets back to browsing', major: true, items: [
+        '<b>Just a browser</b> — The built-in assistant, chat tabs, and AI tools are gone.',
+        '<b>Search your way</b> — Google is the default. If you used Spectra, Breeze now uses Google. To try ChatGPT, select it in Settings → Search to open results on ChatGPT itself.',
+        '<b>Keep what you use</b> — Breeze Cloud still syncs the browsing categories you choose. Bookmarks, tabs, history, and reminders are not reset.' ] },
       { v: '6.3.13', icon: 'shapes', title: 'A centered Breeze', hotfix: true, major: false, items: [
         'The loading logo now stays centered in the page viewport.',
         'Removed the stray outlined circle while preserving the logo’s gentle loading motion.'

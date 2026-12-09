@@ -864,7 +864,6 @@ final class Tab {
     let webView: WKWebView
     var title = "New Tab"
     var isNewTab = true          // show the native new-tab page instead of the web view
-    var isChatTab = false        // shows the AI assistant panel instead of a web view
     var groupId: Int?            // nil = ungrouped
     var pinUrl: String?          // the pinned app this tab represents, if any
     var perfMode = false         // 🚀 boost: no throttle, square corners
@@ -953,30 +952,6 @@ final class Tab {
 struct Pin {
     var url: String
     var title: String
-}
-
-/// A page's text given to the assistant as context (current tab + @-added tabs).
-/// `isCurrent` marks the tab the user is actively viewing — it's surfaced to the
-/// model as "the page you're looking at" (the referent of "this page/video/article"),
-/// distinct from reference-only context like history, bookmarks, and other tabs.
-struct AIContext { let label: String; let text: String; var isCurrent: Bool = false }
-
-/// An extra context the user added: another open tab, or an attached image
-/// (already described on-device by Vision).
-struct AIExtra {
-    let label: String
-    var tab: Tab?
-    var imageText: String?
-    var imageData: Data?
-    var imageFilename: String?
-
-    init(label: String, tab: Tab? = nil, imageText: String? = nil, imageData: Data? = nil, imageFilename: String? = nil) {
-        self.label = label
-        self.tab = tab
-        self.imageText = imageText
-        self.imageData = imageData
-        self.imageFilename = imageFilename
-    }
 }
 
 /// Pin squircle sizing — matches the Electron --pin-min values (Settings).

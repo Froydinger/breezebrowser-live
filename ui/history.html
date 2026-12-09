@@ -263,11 +263,6 @@
       <h1>History</h1>
       <button id="clear">Clear all history</button>
     </header>
-    <div class="seg" id="seg">
-      <button data-mode="pages" class="on">Pages</button>
-      <button data-mode="chats">Aero chats</button>
-      <button data-mode="summaries">Summaries</button>
-    </div>
     <input id="search" type="text" placeholder="Search history…" autofocus />
     <div id="list"></div>
     <div id="empty" style="display:none">Nothing here yet.</div>
@@ -275,10 +270,6 @@
 
   <script>
     let all = [];
-    let chats = [];
-    let images = [];
-    let summaries = [];
-    let mode = 'pages';
     const listEl = document.getElementById('list');
     const emptyEl = document.getElementById('empty');
     const clearBtn = document.getElementById('clear');
@@ -295,9 +286,6 @@
     }
 
     function render() {
-      if (mode === 'chats') { renderChats(); return; }
-      if (mode === 'summaries') { renderSummaries(); return; }
-      if (mode === 'images') { renderImages(); return; }
       const q = searchEl.value.trim().toLowerCase();
       const items = q
         ? all.filter((h) => h.title.toLowerCase().includes(q) || h.url.toLowerCase().includes(q))
@@ -352,139 +340,6 @@
       }
     }
 
-    function renderChats() {
-      const q = searchEl.value.trim().toLowerCase();
-      const items = q ? chats.filter((c) => (c.title || '').toLowerCase().includes(q)) : chats;
-      listEl.textContent = '';
-      emptyEl.style.display = items.length ? 'none' : '';
-      emptyEl.textContent = 'No Aero chats yet.';
-      for (const c of items) {
-        const el = document.createElement('div');
-        el.className = 'entry';
-        const img = document.createElement('img');
-        img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%235b7cfa" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>');
-        const t = document.createElement('div');
-        t.className = 't';
-        const title = document.createElement('div');
-        title.className = 'title';
-        title.textContent = c.title || 'Chat';
-        t.append(title);
-        const del = document.createElement('button');
-        del.className = 'del';
-        del.textContent = '✕';
-        del.title = 'Delete chat';
-        del.addEventListener('click', (e) => {
-          e.stopPropagation();
-          breezeInternal.deleteChat(c.id);
-          chats = chats.filter((x) => x.id !== c.id);
-          render();
-        });
-        el.append(img, t, del);
-        el.addEventListener('click', () => breezeInternal.openChat(c.id));
-        listEl.appendChild(el);
-      }
-    }
-
-    function renderSummaries() {
-      const q = searchEl.value.trim().toLowerCase();
-      const items = q ? summaries.filter((s) => (s.title || '').toLowerCase().includes(q) || (s.kind || '').includes(q)) : summaries;
-      listEl.textContent = '';
-      emptyEl.style.display = items.length ? 'none' : '';
-      emptyEl.textContent = 'No saved summaries yet. Run /research or /youtube to create one.';
-      for (const s of items) {
-        const el = document.createElement('div');
-        el.className = 'entry';
-        const isCreator = (s.kind || '') === 'creator';
-        const color = isCreator ? '%23ff5b5b' : '%235b7cfa';
-        const path = isCreator
-          ? '<path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m10 9 5 3-5 3z"/>'
-          : '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>';
-        const img = document.createElement('img');
-        img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2">' + path + '</svg>');
-        const t = document.createElement('div');
-        t.className = 't';
-        const title = document.createElement('div');
-        title.className = 'title';
-        title.textContent = s.title || (isCreator ? 'Creator breakdown' : 'Research summary');
-        const sub = document.createElement('div');
-        sub.className = 'url';
-        const when = s.ts ? new Date(s.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-        sub.textContent = (isCreator ? 'Creator breakdown' : 'Research, wrapped') + (when ? ' · ' + when : '');
-        t.append(title, sub);
-        const del = document.createElement('button');
-        del.className = 'del';
-        del.textContent = '✕';
-        del.title = 'Delete summary';
-        del.addEventListener('click', (e) => {
-          e.stopPropagation();
-          breezeInternal.deleteSummary(s.id);
-          summaries = summaries.filter((x) => x.id !== s.id);
-          render();
-        });
-        el.append(img, t, del);
-        el.addEventListener('click', () => breezeInternal.openSummary(s.file));
-        listEl.appendChild(el);
-      }
-    }
-
-    function renderImages() {
-      const q = searchEl.value.trim().toLowerCase();
-      const items = q ? images.filter((img) => (img.prompt || '').toLowerCase().includes(q)) : images;
-      listEl.textContent = '';
-      emptyEl.style.display = items.length ? 'none' : '';
-      emptyEl.textContent = 'No generated images yet.';
-
-      const grid = document.createElement('div');
-      grid.className = 'image-grid';
-      for (const item of items) {
-        const card = document.createElement('div');
-        card.className = 'image-card';
-
-        const img = document.createElement('img');
-        img.alt = item.prompt || 'Generated image';
-        img.src = item.url || '';
-
-        const meta = document.createElement('div');
-        meta.className = 'image-meta';
-        const prompt = document.createElement('div');
-        prompt.className = 'image-prompt';
-        prompt.textContent = item.prompt || 'Generated image';
-
-        const actions = document.createElement('div');
-        actions.className = 'image-actions';
-        const date = document.createElement('span');
-        date.className = 'image-date';
-        date.textContent = item.ts ? new Date(item.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-        const dl = document.createElement('button');
-        dl.className = 'download';
-        dl.textContent = 'Download';
-        dl.addEventListener('click', () => {
-          if (item.path && breezeInternal.downloadAIImage) breezeInternal.downloadAIImage(item.path);
-        });
-
-        actions.append(date, dl);
-        meta.append(prompt, actions);
-        card.append(img, meta);
-        grid.appendChild(card);
-      }
-      listEl.appendChild(grid);
-    }
-
-    function setMode(m) {
-      if (!["pages", "chats", "summaries"].includes(m)) m = "pages";
-      mode = m;
-      for (const b of document.querySelectorAll('#seg button')) b.classList.toggle('on', b.dataset.mode === m);
-      clearBtn.style.display = m === 'pages' ? '' : 'none';
-      const ph = { pages: 'Search history…', chats: 'Search Aero chats…', summaries: 'Search summaries…', images: 'Search images…' };
-      const em = { pages: 'Nothing here yet.', chats: 'No Aero chats yet.', summaries: 'No saved summaries yet. Run /research or /youtube to create one.', images: 'No generated images yet.' };
-      searchEl.placeholder = ph[m] || 'Search…';
-      emptyEl.textContent = em[m] || 'Nothing here yet.';
-      render();
-    }
-    for (const b of document.querySelectorAll('#seg button')) {
-      b.addEventListener('click', () => setMode(b.dataset.mode));
-    }
-
     breezeInternal.getSettings().then((s) => {
       document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches));
       if (s.accent) document.documentElement.style.setProperty('--accent', s.accent);
@@ -493,9 +348,6 @@
       document.documentElement.classList.toggle('dark', t === 'dark'));
 
     breezeInternal.getHistory().then((h) => { all = h; render(); });
-    if (breezeInternal.getChats) breezeInternal.getChats().then((c) => { chats = c || []; if (mode === 'chats') render(); });
-    if (breezeInternal.getAIImages) breezeInternal.getAIImages().then((items) => { images = items || []; if (mode === 'images') render(); });
-    if (breezeInternal.getSummaries) breezeInternal.getSummaries().then((s) => { summaries = s || []; if (mode === 'summaries') render(); });
     searchEl.addEventListener('input', render);
     document.getElementById('clear').addEventListener('click', () => {
       if (!confirm('Clear all browsing history?')) return;

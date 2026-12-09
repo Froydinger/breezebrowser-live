@@ -1,4 +1,4 @@
-// Native new-tab page: logo + greeting + "Ask Aero, or enter a URL" + the
+// Native new-tab page: logo + greeting + "Search or enter a URL" + the
 // suggested-sites shelf. The clock lives in the sidebar, not here.
 // Ports ui/newtab.html. No perpetual animation (per project rule) — the orbs are
 // static. The greeting timer fires once a minute and pauses when hidden.
@@ -105,93 +105,21 @@ private func hue(of color: NSColor) -> CGFloat {
     return hsb(c.redComponent, c.greenComponent, c.blueComponent).0
 }
 
-func navLogo() -> NSImage? {
-    let accent = Theme.shared.palette.accent
-    let tint = accent.blended(withFraction: 0.36, of: .black) ?? accent
-    if let img = Bundle.main.image(forResource: "nav-icon") {
-        return img
-    }
-    for p in ["../nav-icon.png", "nav-icon.png", "../ui/nav-icon.png"] {
-        if let img = NSImage(contentsOfFile: p) {
-            return img
-        }
-    }
-    let size = NSSize(width: 256, height: 256)
-    let fallbackAccent = tint.usingColorSpace(.sRGB) ?? tint
-    let top = fallbackAccent.blended(withFraction: 0.28, of: .white) ?? fallbackAccent
-    let bottom = fallbackAccent.blended(withFraction: 0.32, of: .black) ?? fallbackAccent
-    let img = NSImage(size: size, flipped: false) { rect in
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.22)
-        shadow.shadowOffset = NSSize(width: 0, height: -10)
-        shadow.shadowBlurRadius = 24
-        shadow.set()
-        let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 10, dy: 10))
-        NSGradient(colors: [top, bottom])?.draw(in: circle, angle: -38)
-        NSGraphicsContext.restoreGraphicsState()
-
-        if let symbol = tintedSymbol("location.north.fill", point: 112, weight: .semibold, color: .white) {
-            symbol.draw(in: NSRect(x: 72, y: 58, width: 112, height: 136),
-                        from: .zero, operation: .sourceOver, fraction: 1)
-        } else {
-            let path = NSBezierPath()
-            path.move(to: NSPoint(x: 128, y: 202))
-            path.line(to: NSPoint(x: 180, y: 54))
-            path.line(to: NSPoint(x: 128, y: 88))
-            path.line(to: NSPoint(x: 76, y: 54))
-            path.close()
-            NSColor.white.setFill()
-            path.fill()
-        }
-        return true
-    }
-    img.isTemplate = false
-    return img
-}
-
-private final class NewTabActionButton: NSButton {
-    var glyph = ""
-    override func draw(_ dirtyRect: NSRect) {
-        let p = Theme.shared.palette
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        NSGradient(starting: p.isDark ? NSColor(white: 0.075, alpha: 1) : .white,
-                   ending: p.isDark ? NSColor(white: 0.025, alpha: 1) : NSColor(white: 0.95, alpha: 1))?.draw(in: shape, angle: 90)
-        p.accent.withAlphaComponent(0.25).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        let icon = tintedSymbol(glyph, point: 19, weight: .regular, color: p.text.withAlphaComponent(0.85))
-        icon?.draw(in: NSRect(x: (bounds.width - 22)/2, y: bounds.height - 37, width: 22, height: 22))
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .regular), .foregroundColor: p.text]
-        let size = (title as NSString).size(withAttributes: attributes)
-        (title as NSString).draw(at: NSPoint(x: (bounds.width-size.width)/2, y: 15), withAttributes: attributes)
-    }
-}
-
 final class NewTabView: GradientBackgroundView {
     private let baseFieldHeight: CGFloat = 58
     private let maxFieldLines = 4
     private let logo = NSImageView()
     private let greeting = NSTextField(labelWithString: "")
-    private let inputHint = NSStackView()
-    private let shortcutHelp = NSButton(title: "?", target: nil, action: nil)
     /// Most-visited sites, from local history only (Store.topSites). Hidden when
     /// the setting is off or history is empty, so a fresh profile shows nothing
     /// rather than an empty shelf.
     private let suggestions = NSStackView()
     var onOpenSuggestion: ((String) -> Void)?
-    private let askReturnKey = NSTextField(labelWithString: "↩")
-    private let askHint = NSTextField(labelWithString: "Ask")
-    private let shiftKey = NSTextField(labelWithString: "⇧")
-    private let searchReturnKey = NSTextField(labelWithString: "↩")
     private let searchHint = NSTextField(labelWithString: "Search")
     let field = NSTextField()
     var onSubmit: ((String, Bool) -> Void)?
-    var onAttach: (() -> Void)?
-    private let camera = HoverButton(symbol: "camera", size: 32, point: 18)
-    private let microphone = HoverButton(symbol: "mic", size: 32, point: 18)
-    private let send = HoverButton(symbol: "paperplane", size: 38, point: 18)
-    private var actionButtons: [NSButton] = []
+    private let searchIcon = NSImageView()
+    private let send = HoverButton(symbol: "arrow.right", size: 38, point: 18)
     private var timer: Timer?
 
     override init(frame: NSRect) {
@@ -207,39 +135,7 @@ final class NewTabView: GradientBackgroundView {
         greeting.alignment = .center
         greeting.translatesAutoresizingMaskIntoConstraints = false
 
-        shortcutHelp.isBordered = false
-        shortcutHelp.font = .systemFont(ofSize: 12, weight: .medium)
-        shortcutHelp.toolTip = "Keyboard shortcuts: Return to ask Aero · Shift-Return to search"
-        shortcutHelp.target = self
-        shortcutHelp.action = #selector(toggleShortcutHelp)
-        inputHint.isHidden = true
-        inputHint.translatesAutoresizingMaskIntoConstraints = false
-        inputHint.orientation = .horizontal
-        inputHint.alignment = .centerY
-        inputHint.spacing = 5
-        [askReturnKey, shiftKey, searchReturnKey].forEach { key in
-            key.font = .systemFont(ofSize: 10.5, weight: .semibold)
-            key.alignment = .center
-            key.wantsLayer = true
-            key.layer?.cornerRadius = 4
-            key.layer?.borderWidth = 1
-            key.translatesAutoresizingMaskIntoConstraints = false
-            key.widthAnchor.constraint(equalToConstant: 21).isActive = true
-            key.heightAnchor.constraint(equalToConstant: 18).isActive = true
-        }
-        [askHint, searchHint].forEach {
-            $0.font = .systemFont(ofSize: 11.5, weight: .medium)
-        }
-        let separator = NSTextField(labelWithString: "·")
-        separator.font = .systemFont(ofSize: 11.5, weight: .medium)
-        inputHint.addArrangedSubview(askReturnKey)
-        inputHint.addArrangedSubview(askHint)
-        inputHint.addArrangedSubview(separator)
-        inputHint.addArrangedSubview(shiftKey)
-        inputHint.addArrangedSubview(searchReturnKey)
-        inputHint.addArrangedSubview(searchHint)
-
-        field.placeholderString = "Ask Aero, or enter a URL"
+        field.placeholderString = "Search or enter a URL"
         field.font = .systemFont(ofSize: 16)
         field.alignment = .left
         field.isBordered = false
@@ -259,52 +155,30 @@ final class NewTabView: GradientBackgroundView {
         fieldWrap.layer?.cornerRadius = 27
         fieldWrap.translatesAutoresizingMaskIntoConstraints = false
         fieldWrap.addSubview(field)
-        camera.toolTip = "Attach a photo to Aero"
-        camera.onTap = { [weak self] in self?.onAttach?() }
-        microphone.toolTip = "Dictate"
-        microphone.onTap = { [weak self] in
-            guard let self else { return }
-            self.window?.makeFirstResponder(self.field)
-            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: self.field)
-        }
-        send.toolTip = "Ask Aero"
+        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        searchIcon.imageScaling = .scaleProportionallyUpOrDown
+        searchIcon.translatesAutoresizingMaskIntoConstraints = false
+        searchIcon.setAccessibilityElement(false)
+        fieldWrap.addSubview(searchIcon)
+        NSLayoutConstraint.activate([
+            searchIcon.leadingAnchor.constraint(equalTo: fieldWrap.leadingAnchor, constant: 18),
+            searchIcon.centerYAnchor.constraint(equalTo: fieldWrap.centerYAnchor),
+            searchIcon.widthAnchor.constraint(equalToConstant: 18),
+            searchIcon.heightAnchor.constraint(equalToConstant: 18)
+        ])
+        send.toolTip = "Go"
+        send.setAccessibilityLabel("Search or go to address")
         send.wantsLayer = true
         send.layer?.cornerRadius = 19
         send.layer?.backgroundColor = NSColor(calibratedRed: 0.16, green: 0.50, blue: 0.55, alpha: 1).cgColor
         send.onTap = { [weak self] in self?.submit() }
-        for button in [camera, microphone, send] {
-            button.translatesAutoresizingMaskIntoConstraints = false
-            fieldWrap.addSubview(button)
-            button.centerYAnchor.constraint(equalTo: fieldWrap.centerYAnchor).isActive = true
-        }
+        send.translatesAutoresizingMaskIntoConstraints = false
+        fieldWrap.addSubview(send)
         NSLayoutConstraint.activate([
-            camera.leadingAnchor.constraint(equalTo: fieldWrap.leadingAnchor, constant: 14),
-            send.trailingAnchor.constraint(equalTo: fieldWrap.trailingAnchor, constant: -10),
-            microphone.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -10)
+            send.centerYAnchor.constraint(equalTo: fieldWrap.centerYAnchor),
+            send.trailingAnchor.constraint(equalTo: fieldWrap.trailingAnchor, constant: -10)
         ])
-        let actions = NSStackView()
-        actions.orientation = .horizontal
-        actions.spacing = 14
-        actions.distribution = .fillEqually
-        actions.translatesAutoresizingMaskIntoConstraints = false
-        for (title, symbol, command) in [("Research something", "magnifyingglass", "/research "), ("Check a fact", "doc.text", "/factcheck "), ("Set a reminder", "bell", "Remind me to ")] {
-            let button = NewTabActionButton(title: title, target: nil, action: nil)
-            button.glyph = symbol
-            button.setAccessibilityLabel(title)
-            button.imagePosition = .imageAbove
-            button.isBordered = false
-            button.font = .systemFont(ofSize: 12, weight: .medium)
-            button.wantsLayer = true
-            button.layer?.cornerRadius = 14
-            button.layer?.borderWidth = 1
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.heightAnchor.constraint(equalToConstant: 72).isActive = true
-            button.target = self
-            button.action = #selector(chooseQuickAction(_:))
-            button.identifier = NSUserInterfaceItemIdentifier(command)
-            actionButtons.append(button)
-            actions.addArrangedSubview(button)
-        }
+        searchHint.font = .systemFont(ofSize: 11.5, weight: .medium)
         let favoritesTitle = NSTextField(labelWithString: "Your favorites")
         favoritesTitle.font = .systemFont(ofSize: 11, weight: .medium)
         favoritesTitle.textColor = .secondaryLabelColor
@@ -318,25 +192,7 @@ final class NewTabView: GradientBackgroundView {
         // Everything lives in one column centred as a group. It used to be a chain
         // of constraints hanging off the clock's centre, so adding anything at the
         // bottom (the suggestion shelf) pushed the whole page visibly low.
-        let helpRow = NSView()
-        helpRow.translatesAutoresizingMaskIntoConstraints = false
-        shortcutHelp.translatesAutoresizingMaskIntoConstraints = false
-        shortcutHelp.wantsLayer = true
-        shortcutHelp.layer?.cornerRadius = 10
-        shortcutHelp.layer?.borderWidth = 1
-        shortcutHelp.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
-        helpRow.addSubview(shortcutHelp)
-        helpRow.addSubview(inputHint)
-        NSLayoutConstraint.activate([
-            helpRow.heightAnchor.constraint(equalToConstant: 20),
-            shortcutHelp.trailingAnchor.constraint(equalTo: helpRow.trailingAnchor, constant: -8),
-            shortcutHelp.centerYAnchor.constraint(equalTo: helpRow.centerYAnchor),
-            shortcutHelp.widthAnchor.constraint(equalToConstant: 20),
-            shortcutHelp.heightAnchor.constraint(equalToConstant: 20),
-            inputHint.trailingAnchor.constraint(equalTo: shortcutHelp.leadingAnchor, constant: -12),
-            inputHint.centerYAnchor.constraint(equalTo: helpRow.centerYAnchor)
-        ])
-        let column = NSStackView(views: [logo, greeting, fieldWrap, helpRow, actions, favoritesTitle, suggestions])
+        let column = NSStackView(views: [logo, greeting, fieldWrap, searchHint, favoritesTitle, suggestions])
         column.orientation = .vertical
         column.alignment = .centerX
         column.spacing = 0
@@ -345,8 +201,7 @@ final class NewTabView: GradientBackgroundView {
         column.setCustomSpacing(22, after: logo)
         column.setCustomSpacing(28, after: greeting)
         column.setCustomSpacing(10, after: fieldWrap)
-        column.setCustomSpacing(16, after: helpRow)
-        column.setCustomSpacing(32, after: actions)
+        column.setCustomSpacing(28, after: searchHint)
         column.setCustomSpacing(14, after: favoritesTitle)
         addSubview(column)
         let widthC = fieldWrap.widthAnchor.constraint(equalToConstant: 620)
@@ -366,14 +221,12 @@ final class NewTabView: GradientBackgroundView {
             column.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
             column.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24),
 
-            helpRow.widthAnchor.constraint(equalTo: fieldWrap.widthAnchor),
-            actions.widthAnchor.constraint(equalTo: fieldWrap.widthAnchor, multiplier: 0.82),
             widthC,
             maxC,
             fieldHeightConstraint,
 
-            field.leadingAnchor.constraint(equalTo: fieldWrap.leadingAnchor, constant: 58),
-            field.trailingAnchor.constraint(equalTo: fieldWrap.trailingAnchor, constant: -100),
+            field.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 12),
+            field.trailingAnchor.constraint(equalTo: fieldWrap.trailingAnchor, constant: -56),
             field.topAnchor.constraint(equalTo: fieldWrap.topAnchor, constant: 20),
             field.bottomAnchor.constraint(equalTo: fieldWrap.bottomAnchor, constant: -12),
 
@@ -467,14 +320,6 @@ final class NewTabView: GradientBackgroundView {
 
     @objc func applyTheme() {
         let p = Theme.shared.palette
-        let enabled = Store.shared.settings["aeroEnabled"] as? Bool != false
-        camera.isHidden = !enabled
-        microphone.isHidden = !enabled
-        actionButtons.forEach { $0.isHidden = !enabled }
-        shortcutHelp.isHidden = !enabled
-        if !enabled { inputHint.isHidden = true }
-        field.placeholderString = enabled ? "Ask Aero, or enter a URL" : "Search or enter a URL"
-        send.toolTip = enabled ? "Ask Aero" : "Search"
         needsDisplay = true
         let appAppearance = NSAppearance(named: p.isDark ? .darkAqua : .aqua)
         appearance = appAppearance
@@ -485,40 +330,14 @@ final class NewTabView: GradientBackgroundView {
         logo.image = breezeLogo()
         let softColor = p.isDark ? p.text.withAlphaComponent(0.62) : p.text.withAlphaComponent(0.68)
         greeting.textColor = p.text
-        actionButtons.forEach { button in
-            button.contentTintColor = p.text
-            button.layer?.backgroundColor = p.surface.cgColor
-            button.layer?.borderColor = p.accent.withAlphaComponent(0.20).cgColor
-            button.needsDisplay = true
-        }
         fieldWrap.layer?.borderWidth = 1
         fieldWrap.layer?.borderColor = p.accent.withAlphaComponent(0.45).cgColor
-        let hintColor = p.text.withAlphaComponent(p.isDark ? 0.50 : 0.56)
-        inputHint.arrangedSubviews.compactMap { $0 as? NSTextField }.forEach { $0.textColor = hintColor }
-        [askReturnKey, shiftKey, searchReturnKey].forEach { key in
-            key.layer?.backgroundColor = p.text.withAlphaComponent(p.isDark ? 0.06 : 0.035).cgColor
-            key.layer?.borderColor = p.text.withAlphaComponent(p.isDark ? 0.20 : 0.15).cgColor
-            key.attributedStringValue = NSAttributedString(
-                string: key.stringValue,
-                attributes: [
-                    .font: key.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold),
-                    .foregroundColor: hintColor,
-                    // Negative lowers the glyph. The arrow and shift glyphs sit high
-                    // in their em box, so without this they float near the top edge
-                    // of the key cap instead of centring in it.
-                    .baselineOffset: -3.0,
-                    .paragraphStyle: {
-                        let ps = NSMutableParagraphStyle()
-                        ps.alignment = .center
-                        return ps
-                    }()
-                ]
-            )
-        }
+        searchHint.textColor = softColor
+        searchIcon.contentTintColor = softColor
         if !suggestions.arrangedSubviews.isEmpty { reloadSuggestions() }
         field.textColor = p.text
         field.placeholderAttributedString = NSAttributedString(
-            string: enabled ? "Ask Aero, or enter a URL" : "Search or enter a URL",
+            string: "Search or enter a URL",
             attributes: [
                 .foregroundColor: softColor,
                 .font: field.font ?? NSFont.systemFont(ofSize: 16)
@@ -545,13 +364,7 @@ final class NewTabView: GradientBackgroundView {
 
     /// Display name for the configured search engine.
     static func searchEngineName() -> String {
-        switch (Store.shared.settings["searchEngine"] as? String ?? "spectra").lowercased() {
-        case "google":     return "Google"
-        case "duckduckgo": return "DuckDuckGo"
-        case "bing":       return "Bing"
-        case "brave":      return "Brave"
-        default:           return "Spectra"
-        }
+        SearchProvider(savedValue: Store.shared.string("searchEngine")).displayName
     }
 
     func startClock() {
@@ -568,15 +381,6 @@ final class NewTabView: GradientBackgroundView {
     }
     func stopClock() { timer?.invalidate(); timer = nil }
 
-    @objc private func toggleShortcutHelp() { inputHint.isHidden.toggle() }
-
-    @objc private func chooseQuickAction(_ sender: NSButton) {
-        field.stringValue = sender.identifier?.rawValue ?? ""
-        window?.makeFirstResponder(field)
-        if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0) }
-        updateFieldHeight()
-    }
-
     @objc private func submit() {
         let t = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -584,7 +388,7 @@ final class NewTabView: GradientBackgroundView {
         updateFieldHeight()
         let isCmd = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         // Defer out of the field editor's textDidEndEditing/_giveUpFirstResponder
-        // teardown. Submitting routes to navigate()/the chat path, which calls
+        // teardown. Submitting routes to navigate(), which calls
         // showActive() and removes THIS view (whose field editor is still mid-
         // teardown) from the window. Mutating the hierarchy reentrantly here
         // corrupts the window's first-responder/field-editor state and crashes

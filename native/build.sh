@@ -2,7 +2,7 @@
 # Build Breeze Native into a runnable .app. Uses swiftc directly (the SwiftPM
 # `swift build` binary is broken in the standalone Command Line Tools — dyld
 # can't load BuildServerProtocol.framework). Compiles every file in
-# Sources/Breeze. Aero talks to the Breeze Cloud Worker; there is no bundled
+# Sources/Breeze. Account sync is configured separately; there is no bundled
 # AI runtime and no OpenAI key in the app.
 set -e
 cd "$(dirname "$0")"
@@ -48,17 +48,6 @@ xml_escape() {
 
 CLOUD_PLIST_KEYS="  <key>BreezeCloudRedirectURI</key><string>$(xml_escape "$AUTH_REDIRECT_URI")</string>
 "
-if [[ -n "${BREEZE_CLOUD_AI_BASE_URL:-}" ]]; then
-  CLOUD_PLIST_KEYS+="  <key>BreezeCloudAIBaseURL</key><string>$(xml_escape "$BREEZE_CLOUD_AI_BASE_URL")</string>
-"
-fi
-if [[ -n "${BREEZE_CLOUD_CLIENT_TOKEN:-}" ]]; then
-  CLOUD_PLIST_KEYS+="  <key>BreezeCloudClientToken</key><string>$(xml_escape "$BREEZE_CLOUD_CLIENT_TOKEN")</string>
-"
-fi
-
-# Supabase anon/publishable keys are intended for client apps. Never use a
-# service-role key here; the server enforces user access with RLS.
 SUPABASE_ANON_KEY="${BREEZE_CLOUD_SUPABASE_ANON_KEY:-}"
 if [[ -z "$SUPABASE_ANON_KEY" ]]; then
   for KEY_FILE in ".supabase-anon-key" "../.supabase-anon-key" "../../../BreezeMobile/.supabase-anon-key"; do
@@ -90,10 +79,12 @@ swiftc -O -whole-module-optimization Sources/Breeze/*.swift \
 
 # Bundle the app icon so breezeLogo() finds it via Bundle.main.image(forResource:"icon").
 cp ../icon.png "$APP/Contents/Resources/icon.png" 2>/dev/null || true
-cp ../nav-icon.png "$APP/Contents/Resources/nav-icon.png" 2>/dev/null || true
 # Bundle the internal HTML pages (settings, updates, history, bookmarks, …).
 mkdir -p "$APP/Contents/Resources/ui"
-cp -R ../ui/. "$APP/Contents/Resources/ui/" 2>/dev/null || true
+for page in settings updates history bookmarks downloads passwords onboarding; do
+  cp "../ui/$page.html" "$APP/Contents/Resources/ui/"
+done
+cp ../ui/icon.png ../ui/page-theme.css "$APP/Contents/Resources/ui/"
 # Bundle Breeze-owned interface sounds. Notification variants live at the
 # Resources root because UserNotifications resolves custom sounds there.
 mkdir -p "$APP/Contents/Resources/Sounds"
@@ -110,8 +101,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>$APP_NAME</string>
   <key>CFBundleDisplayName</key><string>$APP_NAME</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-  <key>CFBundleVersion</key><string>6.3.13</string>
-  <key>CFBundleShortVersionString</key><string>6.3.13</string>
+  <key>CFBundleVersion</key><string>6.4.0</string>
+  <key>CFBundleShortVersionString</key><string>6.4.0</string>
   <key>CFBundleExecutable</key><string>$APP_NAME</string>
 ${CLOUD_PLIST_KEYS}  <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>icon</string>

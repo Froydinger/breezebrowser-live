@@ -4,14 +4,12 @@ enum SuggestionType {
     case bookmark
     case history
     case search
-    case task        // a Aero /slash Task
 }
 
 struct SuggestionItem {
     let title: String
     let url: String
     let type: SuggestionType
-    var subtitle: String = ""
 }
 
 protocol AddressSuggestionsDelegate: AnyObject {
@@ -277,12 +275,8 @@ final class AddressSuggestionsPopover: NSObject, NSTableViewDataSource, NSTableV
             case .bookmark: icon.image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)
             case .history: icon.image = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
             case .search: icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-            case .task:
-                let slug = item.url.hasPrefix("/") ? String(item.url.dropFirst()) : item.url
-                let sym = BreezeTask.match(slug)?.symbol ?? "bolt.fill"
-                icon.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
             }
-            icon.contentTintColor = item.type == .task ? Theme.shared.palette.accent : Theme.shared.palette.textSoft
+            icon.contentTintColor = Theme.shared.palette.textSoft
         }
 
         let p = Theme.shared.palette
@@ -292,9 +286,7 @@ final class AddressSuggestionsPopover: NSObject, NSTableViewDataSource, NSTableV
         }
 
         if let urlF = cell?.viewWithTag(103) as? NSTextField {
-            urlF.stringValue = item.type == .task
-                ? item.subtitle
-                : item.url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+            urlF.stringValue = item.url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
             urlF.textColor = p.textSoft
         }
         

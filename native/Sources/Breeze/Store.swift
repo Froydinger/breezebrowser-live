@@ -33,9 +33,8 @@ final class Store {
         "theme": "system",
         "accent": "#3aa6b9",
         "pinSize": "large",
-        "searchEngine": "spectra",
+        "searchEngine": "google",
         "searchEngineExplicit": false,
-        "newTabInputMode": "ask",
         "clock24": false,
         "showGreeting": true,
         "newTabSuggestions": true,
@@ -60,25 +59,8 @@ final class Store {
         "webNotifications": true,
         "tabSleepHours": 1,
         "maxLiveTabs": 12,         // 0 = no cap; see enforceLiveTabBudget
-        "aiInstructions": "",
-        "aeroEnabled": true,
-        "aeroPrivacyExplained": false,
-        "aiIncludeHistory": true,
-        "aiIncludeBookmarks": true,
-        "aiIncludeOpenTabs": true,
-        "aiUseChatHistory": true,
-        // Kept for settings compatibility with older profiles; Breeze Cloud readiness
-        // is derived from the build configuration, not a local key.
-        "aiKeyConnected": false,
-        // Cumulative AI provider token usage (this Mac), for an estimated-cost readout.
-        "aiUsageInput": 0,
-        "aiUsageOutput": 0,
-        "aiUsageSince": 0,
-        "aiCloudClientId": "",
-        "pluginCreatorTools": false,
         "lastSeenVersion": "",
         "hasOnboarded": false,
-        "hideNavTips": false,
         "permissions": [String: Any](),
         "reminders": [Any]()
     ]
@@ -107,15 +89,8 @@ final class Store {
         if let data = try? Data(contentsOf: settingsURL),
            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             for (k, v) in saved { s[k] = v }
-            // Google used to be written into every profile as the implicit
-            // default, making it indistinguishable from an intentional choice.
-            // Migrate that legacy implicit value once; future picker changes set
-            // searchEngineExplicit and are always preserved.
-            if saved["searchEngineExplicit"] == nil,
-               saved["searchEngine"] as? String == "google" {
-                s["searchEngine"] = "spectra"
-            }
         }
+        s["searchEngine"] = SearchProvider(savedValue: s["searchEngine"] as? String).rawValue
         s["accent"] = Store.defaults["accent"]
         if s["browserSoundVolumeDefaultVersion"] as? String != "5.0.9" {
             s["browserSoundVolume"] = 10
@@ -146,7 +121,6 @@ final class Store {
         // uses provider key setup, so this should not be retained in settings JSON.
         if let key = settings["openaiKey"] as? String, !key.isEmpty {
             settings.removeValue(forKey: "openaiKey")
-            settings["aiKeyConnected"] = false
             saveSettings()
         }
     }

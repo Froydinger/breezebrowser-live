@@ -41,14 +41,13 @@ private struct SiteFullscreenChromeState {
     let edgeHandleHidden: Bool
     let sidebarResizerHidden: Bool
     let breezeCornerHidden: Bool
-    let assistantHidden: Bool
     let leftPaneHidden: Bool
     let rightPaneHidden: Bool
     let splitDividerHidden: Bool
     let webTrailConstant: CGFloat
 }
 
-final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSWindowDelegate, WKScriptMessageHandler, WKDownloadDelegate, CLLocationManagerDelegate, BrowserAITools {
+final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSWindowDelegate, WKScriptMessageHandler, WKDownloadDelegate, CLLocationManagerDelegate {
     static let didUpdateState = Notification.Name("BrowserControllerDidUpdateState")
     /// Pinned slots are app-wide: every window shows the same pins. Tabs and
     /// groups are not. Each window owns its own, the way Safari works, so a new
@@ -137,7 +136,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     private var initialPageLoadingTab: UUID?
 
     private func syncInitialPageLoadingView() {
-        guard let tab = current, !tab.isChatTab, !siteFullscreenActive,
+        guard let tab = current, !siteFullscreenActive,
               let ticket = initialPageLoads.tickets[tab.id] else {
             if initialPageLoadingTab != current?.id || !initialPageLoadingView.isDismissing {
                 initialPageLoadingView.dismiss(animated: false)
@@ -240,20 +239,12 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     let leftPane = SplitPane()
     let rightPane = SplitPane()
 
-    // assistant
-    let assistant = AssistantPanel()
-    var assistantOpen = false
-    var assistantLeadingC: NSLayoutConstraint!
-    var assistantWidthC: NSLayoutConstraint!
-    var assistantTopC: NSLayoutConstraint!
-    var assistantBottomC: NSLayoutConstraint!
     var webTrailC: NSLayoutConstraint!
     var topTrailC: NSLayoutConstraint!
     var sidebarTopC: NSLayoutConstraint!
     var webContainerTopC: NSLayoutConstraint!
     var pinsTopC: NSLayoutConstraint!
     weak var themeButton: HoverButton?        // footer theme toggle; refreshed from every theme change
-    lazy var llm = CloudLLM(tools: self)    // Breeze Cloud backend; provider routing lives server-side.
     var navLeadingC: NSLayoutConstraint!      // top-bar nav inset; shrinks in fullscreen (traffic lights hide until hover)
     let remindersView = RemindersView()
     let activityBanner = ActivityBannerView()
@@ -264,18 +255,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// Consecutive heavy samples. One spike is a page loading; two in a row,
     /// 15s apart, is a state worth surfacing.
     private var heavySampleStreak = 0
-    var aiExtras: [AIExtra] = []             // @-added tabs + attached images (current tab always included)
-    var aiVisitedSources: [(String, String)] = [] // real pages opened during the current Aero turn
-    weak var aiResearchTab: Tab?                  // the tab a research run browses in
-    var aiNavWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-    let ASSISTANT_W: CGFloat = 360
-
-    // Rainbow glow border layer (shown during AI agentic work)
-    private var glowPanel: NSPanel?
-    private var rainbowContainer: CALayer?
-    private var rainbowLayer: CAGradientLayer?
-    private var rainbowMask: CAShapeLayer?
-
     // top bar
     let topBar = NSView()
     /// Thin determinate load bar across the top of the page area. Driven purely by
@@ -462,63 +441,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             self.setSidebarHidden(true); self.peeking = false
         }
 
-        // assistant panel (right side; slides in)
-        root.addSubview(assistant)
-        assistant.isHidden = true
-        assistantLeadingC = assistant.leadingAnchor.constraint(equalTo: root.trailingAnchor, constant: 0)
-        assistantWidthC = assistant.widthAnchor.constraint(equalToConstant: ASSISTANT_W)
-        assistantTopC = assistant.topAnchor.constraint(equalTo: root.topAnchor)
-        assistantBottomC = assistant.bottomAnchor.constraint(equalTo: root.bottomAnchor)
-        NSLayoutConstraint.activate([
-            assistantTopC,
-            assistantBottomC,
-            assistantWidthC,
-            assistantLeadingC,
-        ])
-        assistant.onSend = { [weak self] t in
-            guard let self else { return }
-            if let (task, prompt) = BreezeTask.parse(t) { self.runTask(task, prompt: prompt); return }
-            self.sendToAI(t)
-        }
-        assistant.onSlashTasks = { [weak self] token in self?.aiSlashTasks(token) }
-        assistant.onSlashTasksEnd = { [weak self] in self?.suggestionsPopover.hide() }
-        assistant.onClose = { [weak self] in self?.setAssistant(false) }
-        assistant.onStop = { [weak self] in
-            guard let self else { return }
-            self.llm.cancelCurrent()
-            self.creatorPreparationTask?.cancel()
-            self.creatorPreparationTask = nil
-            self.creatorPreparationID = nil
-            self.forceResearchSummary = false
-            self.aiPendingTaskMode = nil
-            self.hideRainbowGlow()
-            self.assistant.setRunning(false)
-            self.assistant.setInputEnabled(true)
-            self.assistant.focusInput()
-            // Keep what the run actually managed to do. The chips list the pages it
-            // opened and read, so a stopped research run still shows its work.
-            let chips = self.aiVisitedSources.map { $0.0 }
-            let researching = self.pendingCreatorVideoTab == nil && !chips.isEmpty
-            self.assistant.addInterrupted(researching ? "Research interrupted." : "Stopped.", chips: chips)
-            self.pendingCreatorVideoTab = nil
-        }
-        assistant.onNewChat = { [weak self] in self?.newChat() }
-        assistant.onAtMention = { [weak self] in self?.aiAtMention() }
-        assistant.onRemoveContext = { [weak self] i in self?.removeAIContext(i) }
-        assistant.onToggleFullscreen = { [weak self] in self?.toggleAssistantFullscreen() }
-        assistant.onAttach = { [weak self] in self?.aiAttachImage() }
-        assistant.onCreatorTools = { [weak self] in self?.runCreatorTools() }
-        assistant.onDownloadImagePath = { [weak self] path in self?.downloadAIImage(path: path) }
         remindersView.onCancelReminder = { [weak self] id in
             self?.deleteReminderById(id)
         }
-        llm.onStatus = { [weak self] s in
-            guard let self else { return }
-            self.assistant.setModelStatus(s)                 // empty-state line
-            self.assistant.setStatus(self.llm.isRunning || !self.llm.ready ? s : nil)
-            self.broadcastToInternalPages()
-        }
-
         window.contentView = root
         
         window.makeKeyAndOrderFront(nil)
@@ -786,7 +711,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         themeButton = theme
         let tile = CommandTile(buttons: [settings, theme, history, bookmarks, dl])
         tile.onTimeTap = { [weak self] in
-            // Reminders live in the Aero group of Settings.
+            // Reminders live in Settings.
             self?.openInternal(.settings, fragment: "reminders")
         }
         tile.onDateTap = { [weak self] in
@@ -914,9 +839,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         ])
 
         breezeCorner.isBordered = false
-        breezeCorner.image = aeroEnabled ? navLogo() : breezeLogo()
+        breezeCorner.image = breezeLogo()
         breezeCorner.imageScaling = .scaleProportionallyDown
-        breezeCorner.target = self; breezeCorner.action = #selector(openAssistant)
+        breezeCorner.target = self; breezeCorner.action = #selector(openBrowserSettings)
     }
 
     func buildFindBar() {
@@ -980,7 +905,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     @objc func openFindBar() {
-        guard current?.isNewTab == false, current?.isChatTab == false else { return }
+        guard current?.isNewTab == false else { return }
         findBar.isHidden = false
         updateFindBarAppearance()
         root.addSubview(findBar, positioned: .above, relativeTo: nil)
@@ -1014,7 +939,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     @objc func findPrevious() { performFind(backwards: true) }
 
     func performFind(backwards: Bool) {
-        guard current?.isNewTab == false, current?.isChatTab == false, let webView = current?.webView else { return }
+        guard current?.isNewTab == false, let webView = current?.webView else { return }
         let term = findField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else {
             findStatus.stringValue = ""
@@ -1084,11 +1009,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         webContainer.layer?.masksToBounds = false
         newTab.translatesAutoresizingMaskIntoConstraints = false
         newTab.onSubmit = { [weak self] t, cmd in self?.submitQuery(t, isCmdEnter: cmd) }
-        newTab.onAttach = { [weak self] in
-            guard let self else { return }
-            self.newFullscreenChat()
-            self.aiAttachImage()
-        }
         NotificationCenter.default.addObserver(forName: NewTabView.suggestionsDismissed,
                                                object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
@@ -1123,7 +1043,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     private func enterSiteFullscreen(tab: Tab) {
         guard !siteFullscreenActive, current?.id == tab.id,
-              !tab.isNewTab, !tab.isChatTab else { return }
+              !tab.isNewTab else { return }
 
         siteFullscreenChromeState = SiteFullscreenChromeState(
             topBarHidden: topBar.isHidden,
@@ -1131,7 +1051,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             edgeHandleHidden: edgeHandle.isHidden,
             sidebarResizerHidden: sidebarResizer.isHidden,
             breezeCornerHidden: breezeCorner.isHidden,
-            assistantHidden: assistant.isHidden,
             leftPaneHidden: leftPane.isHidden,
             rightPaneHidden: rightPane.isHidden,
             splitDividerHidden: splitDivider.isHidden,
@@ -1147,7 +1066,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         edgeHandle.isHidden = true
         sidebarResizer.isHidden = true
         breezeCorner.isHidden = true
-        assistant.isHidden = true
         webTrailC.constant = 0
 
         webLeadingC.isActive = false
@@ -1286,7 +1204,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             edgeHandle.isHidden = state.edgeHandleHidden
             sidebarResizer.isHidden = state.sidebarResizerHidden
             breezeCorner.isHidden = state.breezeCornerHidden
-            assistant.isHidden = state.assistantHidden
             leftPane.isHidden = state.leftPaneHidden
             rightPane.isHidden = state.rightPaneHidden
             splitDivider.isHidden = state.splitDividerHidden
@@ -1338,14 +1255,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if let current, webKitOwnsFullscreenView(current.webView) {
             return
         }
-        // Detach assistant from webContainer before clearing (it's a shared instance)
-        let assistantWasInChatTab = assistant.superview == webContainer
-        if assistantWasInChatTab {
-            // Keep its fullscreen-width children from drawing past the right edge
-            // while the panel is moved back under the root view.
-            assistant.isHidden = true
-            assistant.removeFromSuperview()
-        }
         var expectedBackgroundViews = Set<NSView>()
         for tab in tabs {
             if tab.isInPiP && tab.id != current?.id {
@@ -1360,7 +1269,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             }
         }
         if let tab = current, initialPageLoadingTab == tab.id, !siteFullscreenActive,
-           !tab.isChatTab,
            (initialPageLoads.contains(tab.id) || initialPageLoadingView.isDismissing) {
             expectedBackgroundViews.insert(initialPageLoadingView)
         }
@@ -1377,10 +1285,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         breezeCornerYC.constant = t.splitPartnerId != nil ? 4 : 0
 
         // Keep the current tab's WKWebView joined to this window even while a
-        // native New Tab or Chat surface covers it. The remote WebKit renderer is
+        // native New Tab surface covers it. The remote WebKit renderer is
         // then established before the first top-bar navigation, so revealing the
         // page never races its initial attachment.
-        if t.splitPartnerId == nil, (t.isNewTab || t.isChatTab),
+        if t.splitPartnerId == nil, (t.isNewTab),
            t.webView.superview !== webContainer {
             t.webView.removeFromSuperview()
             webContainer.addSubview(t.webView, positioned: .below, relativeTo: nil)
@@ -1388,45 +1296,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             t.webView.isHidden = false
             t.webView.alphaValue = 1
             webContainer.layoutSubtreeIfNeeded()
-        }
-
-        // Chat tabs embed the assistant panel directly in the web container
-        if t.isChatTab {
-            newTab.stopClock()
-            topBar.isHidden = false
-            assistant.prepareForFullscreenReparent()
-            setSidebarHidden(true)
-            
-            sidebarTopC.isActive = false
-            sidebarTopC = sidebar.topAnchor.constraint(equalTo: root.topAnchor)
-            sidebarTopC.isActive = true
-
-            webContainerTopC.isActive = false
-            webContainerTopC = webContainer.topAnchor.constraint(equalTo: topBar.bottomAnchor)
-            webContainerTopC.isActive = true
-
-            pinsTopC.constant = 44
-            
-            // Deactivate sidebar constraints so it can stretch to fill the container
-            assistantLeadingC.isActive = false
-            assistantWidthC.isActive = false
-            assistantTopC.isActive = false
-            assistantBottomC.isActive = false
-            
-            // Collapse the right-side assistant panel space completely
-            assistantOpen = false
-            breezeCorner.isHidden = false
-            webTrailC.constant = 0
-            topTrailC.constant = -54
-            root.layoutSubtreeIfNeeded()
-            
-            webContainer.addSubview(assistant); assistant.pin(to: webContainer)
-            webContainer.layoutSubtreeIfNeeded()
-            assistant.finishFullscreenReparent(clearLights: false)
-            assistant.focusInput()
-            syncChrome()
-            scheduleReflow()
-            return
         }
 
         let primary: NSView = t.isNewTab ? newTab : t.webView
@@ -1438,37 +1307,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             newTab.stopClock()
             t.webView.isHidden = false
             t.webView.alphaValue = 1
-        }
-
-        // If assistant was in a chat tab, re-attach it to root and restore sidebar constraints
-        if assistant.superview == nil || assistant.superview == webContainer {
-            assistant.removeFromSuperview()
-            root.addSubview(assistant)
-            assistantLeadingC.isActive = true
-            assistantWidthC.isActive = true
-            assistantTopC.isActive = true
-            assistantBottomC.isActive = true
-            let w = ASSISTANT_W
-            assistantWidthC.constant = w
-            if assistantWasInChatTab {
-                // Leaving a fullscreen chat tab: COLLAPSE the docked panel instead of
-                // force-opening it as a clipped right-side strip (the bug). The chat
-                // stays in its own chat tab (still in the tab list); the user re-opens
-                // the assistant when they want it.
-                // Collapse instantly without animation to prevent UI bleeding/clipping
-                assistantOpen = false
-                assistant.setFullscreen(false, clearLights: false)
-                breezeCorner.isHidden = false
-                assistantLeadingC.constant = 0
-                webTrailC.constant = 0
-                topTrailC.constant = -54
-                root.layoutSubtreeIfNeeded()
-                scheduleReflow()
-                assistant.isHidden = true // Hide instantly!
-            } else {
-                assistantLeadingC.constant = assistantOpen ? -w : 0
-                assistant.isHidden = !assistantOpen
-            }
         }
 
         if let partnerId = t.splitPartnerId, let s = tabs.first(where: { $0.id == partnerId }) {
@@ -1572,7 +1410,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func updateWebViewDisplay() {
         guard let t = current else { return }
         if webKitOwnsFullscreenView(t.webView) { return }
-        if t.isNewTab || t.isChatTab || t.splitPartnerId != nil {
+        if t.isNewTab || t.splitPartnerId != nil {
             placeholderView.removeFromSuperview()
             t.webView.isHidden = false
             return
@@ -1641,10 +1479,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func navigateTab(_ t: Tab, _ text: String) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        var s = q
-        let isURL = q.contains("://") || (q.contains(".") && !q.contains(" "))
-        if isURL { if !q.contains("://") { s = "https://" + q } } else { s = searchURL(for: q) }
-        if let u = URL(string: s) { loadPreparedURL(u, in: t, focus: false) }
+        let destination = SearchProvider.address(for: q) ?? searchURL(for: q)
+        if let url = URL(string: destination) { loadPreparedURL(url, in: t, focus: false) }
     }
 
     // MARK: - Split view ----------------------------------------------------
@@ -1695,7 +1531,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         rightPane.setActive(tab.splitIsRight)
         refreshSidebar()
         syncChrome()
-        if assistantOpen { updateAIContextPills() }
     }
 
     func splitLeftWidth(for containerWidth: CGFloat) -> CGFloat {
@@ -1708,7 +1543,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         guard let selected = current, t.id != selected.id,
               selected.splitPartnerId == nil, t.splitPartnerId == nil else { return }
         // Ensure both are fully populated
-        guard !selected.isNewTab && !selected.isChatTab && !t.isNewTab && !t.isChatTab else { return }
+        guard !selected.isNewTab && !t.isNewTab else { return }
 
         let left: Tab
         if selected.pinUrl != nil {
@@ -1766,14 +1601,12 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func windowDidResize(_ n: Notification) {
         guard !hasActiveElementFullscreen() else { return }
         splitLeftWidthC?.constant = splitLeftWidth(for: max(webContainer.bounds.width, 1))
-        updateRainbowFrame()
         alignTrafficLights()
         scheduleReflow()
     }
 
     func windowDidMove(_ n: Notification) {
         alignTrafficLights()
-        updateRainbowFrame()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -1839,9 +1672,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     func makeTabRow(_ t: Tab) -> TabRowView {
         let i = tabs.firstIndex { $0.id == t.id } ?? 0
-        let title = t.isChatTab ? "Aero Chat" : t.title
+        let title = t.title
         let sleepingURL = t.sleptURL.flatMap(URL.init(string:))
-        let host = t.isChatTab ? "nav" : hostOf(t.sleeping ? sleepingURL : t.webView.url)
+        let host = hostOf(t.sleeping ? sleepingURL : t.webView.url)
         let inSplit = (t.splitPartnerId != nil)
         let row = TabRowView(title: title, host: host, active: i == active,
                              perf: t.perfMode, asleep: t.sleeping, inSplit: inSplit, isPrivate: t.isPrivate)
@@ -1941,8 +1774,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if t.splitPartnerId != nil {
             e.append(.item("Exit Split View", { [weak self] in self?.exitSplit(t) }))
         } else {
-            let canSplit = !t.isNewTab && !t.isChatTab && t.id != current?.id && tabs.count > 1 &&
-                           (current != nil && !current!.isNewTab && !current!.isChatTab)
+            let canSplit = !t.isNewTab && t.id != current?.id && tabs.count > 1 &&
+                           (current != nil && !current!.isNewTab)
             if canSplit {
                 e.append(.item("Open in Split View", { [weak self] in self?.enterSplit(t) }))
             } else {
@@ -2189,7 +2022,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     /// Auto-PiP asks WebKit for a system Picture-in-Picture panel, and that panel
     /// takes key status when it appears — asynchronously, a beat *after* the new
-    /// tab has already been handed the caret. The ask bar goes dead and whatever
+    /// tab has already been handed the caret. The search bar goes dead and whatever
     /// is typed into the gap is dropped. No panel is created when PiP is already
     /// up, which is why this only ever bites the first time. Measured on a paused
     /// video (no panel) every character landed; on a playing one 11 of 24 were
@@ -2231,6 +2064,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         guard !isClosing, current?.id == tab.id, tab.isNewTab else { return }
         if let editor = window.firstResponder as? NSText,
            editor.delegate !== newTab.field { return }
+        // A system PiP panel may take key status. Do not override an actual
+        // browser-window switch or pull Breeze in front of another app.
+        guard NSApp.isActive else { return }
+        if let key = NSApp.keyWindow, key !== window, key.delegate is BrowserController { return }
         if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
         if newTab.field.currentEditor() == nil {
             window.makeFirstResponder(newTab.field)
@@ -2267,7 +2104,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if let raw = targetURL {
             // Every way of opening a link that isn't the address bar funnels
             // through here: the context menu, a link handed to Breeze by another
-            // app, session restore, the assistant, `openTab(url:from:)`.
+            // app, session restore, `openTab(url:from:)`.
             //
             // Load the address EXACTLY as given. This used to pre-upgrade http to
             // https right here, which quietly broke every http-only link handed to
@@ -2381,14 +2218,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func zoomPage(by delta: CGFloat) {
-        guard let t = current, !t.isNewTab, !t.isChatTab else { return }
+        guard let t = current, !t.isNewTab else { return }
         let next = min(3.0, max(0.5, t.pageZoom + delta))
         t.pageZoom = next
         t.webView.magnification = next
     }
 
     func resetPageZoom() {
-        guard let t = current, !t.isNewTab, !t.isChatTab else { return }
+        guard let t = current, !t.isNewTab else { return }
         t.pageZoom = 1.0
         t.webView.magnification = 1.0
     }
@@ -2530,7 +2367,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         fullscreenTransitionGeneration.removeValue(forKey: fullscreenKey)
         displayNavigationWebViews.remove(ObjectIdentifier(t.webView))
         popupDownloadCandidates.remove(t.id)
-        aiNavWaiters.removeValue(forKey: t.id)?.resume()
         if nowPlayingTab?.id == t.id { nowPlayingTab = nil }
         t.isPlaying = false
         t.isInPiP = false
@@ -2575,7 +2411,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         pendingDownloadBroadcast?.cancel()
         pendingDownloadBroadcast = nil
         newTab.stopClock()
-        assistant.stopTipRotation()
         suggestionsPopover.hide()
         locationManager.stopUpdatingLocation()
         pendingGeolocation.removeAll()
@@ -2587,7 +2422,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         beginWindowClosure()
         for download in activeDownloads.values { download.cancel { _ in } }
         activeDownloads.removeAll()
-        llm.shutdown()
 
         let closingTabs = tabs
         for t in closingTabs { tearDownClosedTab(t) }
@@ -2611,7 +2445,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     func restorableTabURLs() -> [String] {
         tabs.compactMap { tab in
-            guard !tab.isNewTab, !tab.isChatTab, !tab.isPrivate else { return nil }
+            guard !tab.isNewTab, !tab.isPrivate else { return nil }
             return tab.sleeping ? tab.sleptURL : tab.webView.url?.absoluteString
         }
     }
@@ -2693,7 +2527,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         showActive(); refreshSidebar()
         syncLoadBarToCurrentTab()
         enforceLiveTabBudget()
-        if assistantOpen { updateAIContextPills() }
     }
 
     // MARK: - Load progress bar ---------------------------------------------
@@ -2703,7 +2536,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// costs nothing while a page just sits there. When the load settles the bar
     /// runs to full once, fades, and hides itself — nothing keeps animating.
     func updateLoadBar(for w: WKWebView) {
-        guard current?.webView === w, let t = current, !t.isNewTab, !t.isChatTab else {
+        guard current?.webView === w, let t = current, !t.isNewTab else {
             hideLoadBar(animated: false)
             return
         }
@@ -2766,7 +2599,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// Bring the bar in line with whatever page is now on screen — after a tab
     /// switch, a split change, or a window restore.
     func syncLoadBarToCurrentTab() {
-        guard let t = current, !t.isNewTab, !t.isChatTab, t.webView.isLoading else {
+        guard let t = current, !t.isNewTab, t.webView.isLoading else {
             hideLoadBar(animated: false)
             return
         }
@@ -2783,7 +2616,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         // Everything below would be destroyed, not merely paused, by sleeping.
         // Idle-hours sleeping rarely collided with these; count- and pressure-driven
         // sleeping runs while you are actually using the browser, so they matter now.
-        if t.isChatTab { return false }                       // an AI conversation, not a page
         if t.isPlaying || t.isInPiP { return false }           // audio/video the user is listening to
         if t.splitPartnerId != nil { return false }            // half of a visible split view
         if t.webView.isLoading { return false }                // mid-load; sleeping strands it
@@ -2845,7 +2677,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func enforceLiveTabBudget() {
         let budget = liveTabBudget
         guard budget > 0 else { return }
-        var live = tabs.filter { !$0.sleeping && !$0.isNewTab && !$0.isChatTab }.count
+        var live = tabs.filter { !$0.sleeping && !$0.isNewTab }.count
         guard live > budget else { return }
         // 90s of grace so a tab you just glanced at is never yanked out from under you.
         for t in sleepCandidatesLRU(idleAtLeast: 90) {
@@ -2894,7 +2726,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     /// The cleanup. Sleeps every eligible background tab and drops the URL
     /// cache. Everything protected stays protected: the tab you are on, audio
-    /// and video that is playing, split-view halves, Aero chats, pinned apps,
+    /// and video that is playing, split-view halves, pinned apps,
     /// and anything marked Keep Awake. Nothing is closed — slept tabs stay in
     /// the sidebar and come back exactly where they were.
     @discardableResult
@@ -2963,7 +2795,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             "memoryGB": s.memoryGB,
             "cpuPercent": s.cpuLoad,
             "processes": s.processCount,
-            "liveTabs": tabs.filter { !$0.sleeping && !$0.isNewTab && !$0.isChatTab }.count,
+            "liveTabs": tabs.filter { !$0.sleeping && !$0.isNewTab }.count,
             "sleepingTabs": tabs.filter { $0.sleeping }.count,
             "keptAwake": tabs.filter { $0.keepAwake }.count,
             "canFree": cleanupCandidates().count,
@@ -3033,7 +2865,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         guard currentURL == nil || currentURL == "about:blank" else { return }
         if let u = URL(string: url) {
             t.isNewTab = false
-            t.isChatTab = false
             t.webView.load(URLRequest(url: u))
         }
     }
@@ -3050,7 +2881,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     private func replacementPinURL(_ pinURL: String) -> String? {
-        guard let tab = current, !tab.isNewTab, !tab.isChatTab,
+        guard let tab = current, !tab.isNewTab,
               let url = (tab.sleeping ? tab.sleptURL.flatMap(URL.init(string:)) : tab.webView.url),
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               pins.contains(where: { $0.url == pinURL }),
@@ -3115,18 +2946,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         guard !q.isEmpty, let t = current else { return }
         suggestionsPopover.hide()
         if q.hasPrefix("breeze://"), let page = InternalPage(rawValue: String(q.dropFirst(9))) {
-            t.isChatTab = false
             openInternal(page)
             if let activeTab = current {
                 window.makeFirstResponder(activeTab.webView)
             }
             return
         }
-        var s = q
-        let isURL = q.contains("://") || (q.contains(".") && !q.contains(" "))
-        if isURL { if !q.contains("://") { s = "https://" + q } }
-        else { s = searchURL(for: q) }
-        guard let u = URL(string: s) else { return }
+        let destination = SearchProvider.address(for: q) ?? searchURL(for: q)
+        guard let u = URL(string: destination) else { return }
         loadPreparedURL(u, in: t, focus: true)
     }
 
@@ -3307,14 +3134,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             return
         }
 
-        let wasChat = t.isChatTab
         t.isNewTab = false
-        t.isChatTab = false
         t.sleeping = false
         t.sleptURL = nil
-        if wasChat {
-            setSidebarHidden(Store.shared.bool("sidebarHidden"))
-        }
         displayNavigationWebViews.insert(ObjectIdentifier(t.webView))
         // Establish the WebKit renderer while the view is already attached to
         // this window, avoiding a blank first frame during new-tab navigation.
@@ -3368,7 +3190,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         startupNavigationRequest = nil
         startupTabID = nil
         tab.isNewTab = false
-        tab.isChatTab = false
         showActive()
         window.makeFirstResponder(webView)
     }
@@ -3383,7 +3204,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// target/action. Defer the resulting navigation until AppKit finishes the
     /// current key event, and coalesce those two callbacks into one submission.
     private func queueAddressSubmission(_ text: String, isCmdEnter: Bool,
-                                        forceGoogleSearch: Bool = false) {
+                                        forceWebSearch: Bool = false) {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, !addressSubmissionPending else { return }
         addressSubmissionPending = true
@@ -3391,7 +3212,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.addressSubmissionPending = false
-            if forceGoogleSearch {
+            if forceWebSearch {
                 self.navigate(self.searchURL(for: query))
             } else {
                 self.submitQuery(query, isCmdEnter: isCmdEnter)
@@ -3401,9 +3222,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     /// Friendly address for internal pages: file://…/ui/settings.html → breeze://settings
     func displayURL(_ wv: WKWebView) -> String {
-        if let t = tabs.first(where: { $0.webView === wv }), t.isChatTab {
-            return "breeze://chat"
-        }
         guard let u = wv.url else { return "" }
         if u.isFileURL { return "breeze://" + u.deletingPathExtension().lastPathComponent }
         return u.absoluteString
@@ -3430,111 +3248,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func submitQuery(_ text: String, isCmdEnter: Bool) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
-
-        if !aeroEnabled {
-            if let url = URL(string: q), ["https", "http", "breeze"].contains(url.scheme ?? "") { navigate(q) }
-            else { navigate(searchURL(for: q)) }
-            return
-        }
-        // A leading "/task" command runs a Aero Task instead of navigating/searching.
-        if let (task, prompt) = BreezeTask.parse(q) {
-            suggestionsPopover.hide()
-            address.stringValue = ""; newTab.field.stringValue = ""
-            runTask(task, prompt: prompt)
-            return
-        }
-
-        let isURL = q.contains("://") || (q.contains(".") && !q.contains(" "))
-        if isURL {
-            var s = q
-            if !q.contains("://") { s = "https://" + q }
-            navigate(s)
-            return
-        }
-
-        if isCmdEnter {
-            let s = searchURL(for: q)
-            navigate(s)
-            return
-        }
-
-        let fromNewTab = (current?.isNewTab == true)
-        let newTabMode = Store.shared.string("newTabInputMode")
-
-        // The new-tab "Ask Breeze, or type a URL" bar is a chat starter unless
-        // the user chooses "Search the web" in Settings. Shift-Enter always
-        // searches. The address bar on a page keeps normal browser behavior:
-        // bare search-term-looking input goes straight to the selected engine.
-        if !fromNewTab, looksLikeSearchTerm(q) {
-            navigate(searchURL(for: q))
-            return
-        }
-
-        // Conversational / task input → AI. From the new-tab page, turn the current
-        // tab into a full-window chat tab. From a web page's address bar, open the
-        // side assistant so the page stays visible.
-        if !aeroEnabled || (fromNewTab && newTabMode == "search") {
-            navigate(searchURL(for: q))
-            return
-        }
-
-        if fromNewTab, let t = current {
-            t.isNewTab = false
-            t.isChatTab = true
-            t.title = "Aero Chat"
-            if assistantOpen { setAssistant(false) }
-            assistant.prepareForFullscreenReparent()
-            prepareAIStatus()
-            newChat()
-            showActive()
-            refreshSidebar()
-            sendToAI(q)
-        } else {
-            // AI gate alongside the current page.
-            if !assistantOpen { setAssistant(true) }
-            newChat()
-            sendToAI(q)
-        }
-    }
-
-    /// True when the query reads like something you'd type into Google (bare
-    /// keywords) rather than a question to answer or a task to perform. Routes
-    /// Ask-bar input: search terms → Google directly; everything else → the AI.
-    func looksLikeSearchTerm(_ raw: String) -> Bool {
-        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if q.isEmpty { return false }
-        if q.hasSuffix("?") { return false }                         // a question → let the AI answer
-        // Explicit "search/google/look up X" → just search for it.
-        if q.hasPrefix("search ") || q.hasPrefix("google ") || q.hasPrefix("look up ") { return true }
-        let words = q.split(separator: " ")
-        // Conversational / question / command openers → AI.
-        let aiOpeners: Set<String> = [
-            "what","what's","whats","who","who's","whos","whose","whom","when","where",
-            "why","how","how's","hows","is","are","am","was","were","do","does","did",
-            "can","could","should","would","will","may","might","which","tell","explain",
-            "define","summarize","summarise","write","translate","calculate","convert",
-            "help","give","make","create","compare","suggest","recommend","please",
-            "hey","hi","hello","yo","sup","thanks","thank","sorry","bye","ok","okay",
-            "yeah","yes","no","nah","sure","haha","lol","wow","nice","cool"]
-        if let first = words.first, aiOpeners.contains(String(first)) { return false }
-        // Task / browser-action phrasing → AI (it needs to click, type, or navigate).
-        let taskPhrases = ["go to","take me to","open ","click","log in","sign in","add to cart",
-                           "fill ","book ","order ","buy ","play ","post ","comment","reply ",
-                           "navigate","download","sign up"]
-        for p in taskPhrases where q.contains(p) { return false }
-        // A short keyword phrase with none of the above reads like a search term.
-        // Longer, sentence-like input is ambiguous → fall back to the AI.
-        return words.count <= 6
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        navigate(SearchProvider.address(for: query) ?? searchURL(for: query))
     }
 
     func syncChrome() {
         guard !isClosing else { return }
         guard !hasActiveElementFullscreen() else { return }
-        // Chat tabs have no address bar or nav buttons — skip chrome sync to
-        // avoid accessing views that may be detached during the tab transition.
-        if current?.isChatTab == true { return }
         applyChromeTheme()
         guard let wv = current?.webView else { return }
         back.isEnabled = wv.canGoBack; forward.isEnabled = wv.canGoForward
@@ -3543,7 +3264,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         let bookmarked = (current?.isNewTab ?? true) ? false : Store.shared.isBookmarked(wv.url?.absoluteString ?? "")
         bookmarkBtn.symbol = bookmarked ? "bookmark.fill" : "bookmark"
         updateAdblockModeButton()
-        updateCreatorToolsAvailability()
         // keep split panes' address bars and nav buttons current
         if let t = current, let partnerId = t.splitPartnerId, let s = tabs.first(where: { $0.id == partnerId }) {
             let isCurrentOnRight = t.splitIsRight
@@ -3561,7 +3281,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     /// After the web area is resized by a *discrete* chrome change (sidebar /
-    /// assistant toggle, split drag, window snap, tab switch) WebKit doesn't
+    /// split drag, window snap, tab switch) WebKit doesn't
     /// always re-anchor position:fixed / sticky elements to the new edge — so a
     /// page can render with a few elements pinned to the old width. Telling the
     /// page its viewport changed forces those elements to re-layout. Fired after
@@ -3586,15 +3306,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     /// Re-assert the resting chrome constraints for the current mode. Animated
-    /// toggles that race each other (Aero + sidebar + tab switch landing in the
+    /// toggles that race each other (sidebar + tab switch landing in the
     /// same beat) can strand a stale constant, which leaves the web area wider
     /// than the visible page — sites then lay out past the window's right edge.
     /// Idempotent when nothing drifted.
     func verifyChromeGeometry() {
-        guard current?.isChatTab != true else { return }
-        let wantTrail: CGFloat = assistantOpen ? -ASSISTANT_W : 0
+        let wantTrail: CGFloat = 0
         if webTrailC.constant != wantTrail { webTrailC.constant = wantTrail }
-        let wantTop: CGFloat = assistantOpen ? -(ASSISTANT_W + 12) : -54
+        let wantTop: CGFloat = -54
         if topTrailC.constant != wantTop { topTrailC.constant = wantTop }
         if !peeking && !sidebarHidden {
             if webOverlayLeadingC.isActive { webOverlayLeadingC.isActive = false }
@@ -3785,2033 +3504,35 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
 
-    var aeroEnabled: Bool { Store.shared.settings["aeroEnabled"] as? Bool != false }
-    @objc func openAssistant() {
-        if aeroEnabled { toggleAssistant() } else { openInternal(.settings) }
-    }
-    func explainAeroPrivacyIfNeeded() {
-        guard !Store.shared.bool("aeroPrivacyExplained") else { return }
-        Store.shared.settings["aeroPrivacyExplained"] = true
-        Store.shared.saveSettings()
-        let alert = NSAlert()
-        alert.messageText = "You control what Aero sees"
-        alert.informativeText = "Aero is on by default. When you ask, your message, conversation, attachments, and relevant page context may be sent through Breeze Cloud to OpenAI. Recent history, bookmarks, and other tab titles/domains are available when needed, not sent with every message. Browsing alone does not send pages to Aero. Change each permission in Settings → Aero privacy, or turn Aero off entirely."
-        alert.addButton(withTitle: "Continue with Aero")
-        alert.addButton(withTitle: "Privacy settings")
-        alert.addButton(withTitle: "Turn Aero off")
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self else { return }
-            if response == .alertSecondButtonReturn { self.openInternal(.settings) }
-            if response == .alertThirdButtonReturn {
-                Store.shared.settings["aeroEnabled"] = false; Store.shared.saveSettings()
-                self.applySettingsChange(changedKey: "aeroEnabled")
-            }
+    @objc func openBrowserSettings() { openInternal(.settings) }
+
+    @MainActor private func addReminder(label: String, minutes: Int) async throws {
+        let text = String(label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        guard !text.isEmpty, (1...10_080).contains(minutes) else {
+            throw NSError(domain: "BreezeReminder", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Enter a reminder and a delay from 1 to 10,080 minutes."
+            ])
         }
-    }
-    func toggleAssistant() {
-        guard aeroEnabled else { openInternal(.settings); return }
-        if current?.isChatTab == true { return }
-        // On a blank new-tab screen you don't open an empty sidebar — you "Ask
-        // Breeze" from the new-tab bar, which starts a page-disconnected chat.
-        if !assistantOpen, current?.isNewTab == true {
-            window.makeFirstResponder(newTab.field); return
-        }
-        setAssistant(!assistantOpen)
-    }
-
-    func ailog(_ s: String) {
-        let line = "[\(Date())] \(s)\n"
-        let p = "/tmp/bz-ai.log"
-        if let h = FileHandle(forWritingAtPath: p) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }
-        else { try? line.write(toFile: p, atomically: true, encoding: .utf8) }
-    }
-
-    func setAssistant(_ open: Bool) {
-        if open && !aeroEnabled { return }
-        assistantOpen = open
-        if !open { assistant.stopTipRotation() }   // don't rotate tips while Aero is hidden
-        // If assistant is currently embedded in a chat tab, don't animate the sidebar panel
-        if current?.isChatTab == true && !open { return }
-        
-        if open {
-            assistant.isHidden = false
-            assistant.setMode(history: false)   // always a normal chat; history is a button overlay
-            updateAIContextPills()
-            updateCreatorToolsAvailability()
-            prepareAIStatus()
-            assistant.resumeTipsIfEmpty()
-        }
-        assistant.setFullscreen(false, clearLights: false)
-        breezeCorner.isHidden = open
-        let w: CGFloat = ASSISTANT_W
-        // Commit the complete offscreen/on-screen starting state before changing
-        // any constants, otherwise revealing Aero and resizing WebKit can land in
-        // the same first frame and flash at the old geometry.
-        root.layoutSubtreeIfNeeded()
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            ctx.allowsImplicitAnimation = true
-            assistantWidthC.constant = w
-            assistantLeadingC.constant = open ? -w : 0
-            webTrailC.constant = open ? -w : 0
-            topTrailC.constant = open ? -(w + 12) : -54
-            self.root.layoutSubtreeIfNeeded()
-        }, completionHandler: { [weak self] in
-            guard let self, self.assistantOpen == open else { return }
-            if open { self.assistant.focusInput() }
-            else { self.assistant.isHidden = true }
-        })
-        scheduleReflow()
-    }
-
-    /// Set the chat input's enabled state + status based on whether Breeze Cloud is configured.
-    func prepareAIStatus() {
-        if llm.ready {
-            assistant.setInputEnabled(true)
-            assistant.setModelStatus("Aero · Breeze Cloud. Ask anything, summarize pages, run Tasks, and act for you.")
-        } else {
-            assistant.setInputEnabled(true, placeholder: "Aero is not configured in this build…")
-            assistant.setModelStatus("Aero is not configured in this build.")
-        }
-    }
-
-    private func currentCreatorToolsURL() -> URL? {
-        guard Store.shared.bool("pluginCreatorTools"),
-              let tab = current,
-              !tab.isNewTab,
-              !tab.isChatTab,
-              let url = tab.webView.url,
-              let host = url.host?.lowercased() else { return nil }
-        guard host == "youtu.be" || host.hasSuffix("youtube.com") else { return nil }
-        return url
-    }
-
-    func updateCreatorToolsAvailability() {
-        assistant.setCreatorToolsAvailable(currentCreatorToolsURL() != nil)
-    }
-
-    /// True when the tab is on a YouTube watch page. Toggle-independent — the
-    /// /youtube Task and /summarize work whether or not the header button is enabled.
-    func isYouTubeVideo(_ t: Tab) -> Bool {
-        guard !t.isNewTab, !t.isChatTab, let url = t.webView.url, let host = url.host?.lowercased() else { return false }
-        if host == "youtu.be" { return url.path.count > 1 }
-        if host.hasSuffix("youtube.com") { return url.path == "/watch" || (url.query?.contains("v=") ?? false) }
-        return false
-    }
-
-    /// Pull YouTube's own caption track for the current video and flatten it to plain
-    /// text, so Aero can "watch" the video (what's actually said) instead of only
-    /// reading the page chrome. Returns "" when the video has no captions.
-    @MainActor
-    func youTubeTranscript(of t: Tab) async -> String {
-        let nativeTranscript = await nativeYouTubeTranscript(of: t)
-        if !nativeTranscript.isEmpty { return nativeTranscript }
-
-        let body = #"""
-        async function getTracks() {
-          // 1) Page global (fast path when present and fresh).
-          try {
-            var pr = window.ytInitialPlayerResponse;
-            var t = pr && pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
-            if (t && t.length) return t;
-          } catch (e) {}
-          // 2) Ask the Android InnerTube player for a fresh caption URL. YouTube's
-          //    WEB caption URL currently returns an empty 200 without a PoToken;
-          //    the first-party Android client URL remains directly readable.
-          try {
-            var vid = new URLSearchParams(location.search).get("v");
-            if (!vid && location.hostname.indexOf("youtu.be") >= 0) vid = location.pathname.slice(1);
-            var cfg = (window.ytcfg && window.ytcfg.data_) || {};
-            var key = cfg.INNERTUBE_API_KEY;
-            if (!key) { var mk = document.documentElement.innerHTML.match(/"INNERTUBE_API_KEY":"([^"]+)"/); if (mk) key = mk[1]; }
-            if (key && vid) {
-              var res = await fetch("https://www.youtube.com/youtubei/v1/player?key=" + key, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "X-Youtube-Client-Name": "3",
-                  "X-Youtube-Client-Version": "20.10.38"
-                },
-                body: JSON.stringify({
-                  context: { client: { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 35, hl: "en", gl: "US" } },
-                  videoId: vid
-                })
-              });
-              var data = await res.json();
-              var t2 = data && data.captions && data.captions.playerCaptionsTracklistRenderer && data.captions.playerCaptionsTracklistRenderer.captionTracks;
-              if (t2 && t2.length) return t2;
-            }
-          } catch (e) {}
-          return [];
-        }
-        // Fast path: fetch the caption track directly. As of 2026 this often returns
-        // an empty 200 because timedtext now needs a PoToken — handled by the panel
-        // fallback below.
-        var tracks = await getTracks();
-        if (tracks.length) {
-          var track = tracks.filter(function(t){ return (t.languageCode || "").indexOf("en") === 0; })[0] || tracks[0];
-          try {
-            var url = new URL(track.baseUrl, location.href);
-            url.searchParams.set("fmt", "json3");
-            var r = await fetch(url.toString());
-            var d = await r.json();
-            var text = (d.events || []).map(function(e){
-              return (e.segs || []).map(function(s){ return s.utf8 || ""; }).join("");
-            }).join(" ").replace(/\s+/g, " ").trim();
-            if (text) return text;
-          } catch (e) {}
-        }
-
-        // The player can successfully load captions even when re-fetching the bare
-        // captionTracks baseUrl returns an empty 200 (YouTube adds a session PoToken
-        // internally). Reuse the exact authenticated timedtext URL the player used.
-        async function readPlayerCaptionRequest() {
-          try {
-            var names = performance.getEntriesByType("resource").map(function(e){ return e.name || ""; });
-            var urls = names.filter(function(u){ return u.indexOf("/api/timedtext") >= 0; }).reverse();
-            for (var i = 0; i < urls.length; i++) {
-              try {
-                var cu = new URL(urls[i], location.href);
-                cu.searchParams.set("fmt", "json3");
-                var cr = await fetch(cu.toString(), { credentials: "include" });
-                var raw = await cr.text();
-                if (!raw) continue;
-                var cd = JSON.parse(raw);
-                var ct = (cd.events || []).map(function(e){
-                  return (e.segs || []).map(function(s){ return s.utf8 || ""; }).join("");
-                }).join(" ").replace(/\s+/g, " ").trim();
-                if (ct) return ct;
-              } catch (e) {}
-            }
-          } catch (e) {}
-          return "";
-        }
-        var playerText = await readPlayerCaptionRequest();
-        if (playerText) return playerText;
-        // If captions are available but currently off, ask YouTube's own player to
-        // load the preferred track, then capture its tokenized request above.
-        try {
-          var player = document.querySelector("#movie_player");
-          if (player && tracks.length && player.loadModule && player.setOption) {
-            player.loadModule("captions");
-            var preferred = tracks.filter(function(t){ return (t.languageCode || "").indexOf("en") === 0; })[0] || tracks[0];
-            player.setOption("captions", "track", { languageCode: preferred.languageCode });
-            for (var p = 0; p < 12; p++) {
-              await new Promise(function(res){ setTimeout(res, 250); });
-              playerText = await readPlayerCaptionRequest();
-              if (playerText) return playerText;
-            }
-          }
-        } catch (e) {}
-
-        // Reliable fallback: let YouTube's own player fetch the transcript (it has the
-        // PoToken/session) by opening the transcript panel, then scrape the DOM.
-        function readSegments() {
-          var segs = document.querySelectorAll("ytd-transcript-segment-renderer");
-          if (!segs.length) return "";
-          var out = [];
-          for (var i = 0; i < segs.length; i++) {
-            var el = segs[i].querySelector("yt-formatted-string.segment-text")
-              || segs[i].querySelector(".segment-text")
-              || segs[i].querySelector("yt-formatted-string");
-            var t = el ? el.textContent : segs[i].textContent;
-            if (t) out.push(t.replace(/\s+/g, " ").trim());
-          }
-          return out.join(" ").replace(/\s+/g, " ").trim();
-        }
-        var existing = readSegments();
-        if (existing) return existing;
-        // expand the description, then click the "Show transcript" control
-        try { var ex = document.querySelector("tp-yt-paper-button#expand, #expand"); if (ex) ex.click(); } catch (e) {}
-        await new Promise(function(res){ setTimeout(res, 250); });
-        var controls = Array.prototype.slice.call(document.querySelectorAll(
-          "ytd-video-description-transcript-section-renderer button, button, a, ytd-button-renderer, yt-button-shape"
-        ));
-        var btn = controls.filter(function(b){
-          var label = ((b.getAttribute && b.getAttribute("aria-label")) || "") + " " + (b.textContent || "");
-          return /transcript/i.test(label);
-        })[0];
-        if (btn) { try { btn.click(); } catch (e) {} }
-        // YouTube sometimes leaves the panel on its spinner for 10–20 seconds,
-        // especially just after playback starts. Keep waiting without blocking AppKit.
-        for (var k = 0; k < 60; k++) {
-          await new Promise(function(res){ setTimeout(res, 500); });
-          var txt = readSegments();
-          if (txt) return txt;
-        }
-        return "";
-        """#
-        return await withCheckedContinuation { cont in
-            var resolved = false
-            let finish: (String) -> Void = { value in
-                guard !resolved else { return }; resolved = true
-                cont.resume(returning: value)
-            }
-            t.webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { result in
-                if case .success(let v) = result { finish((v as? String) ?? "") }
-                else { finish("") }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 40) { finish("") }
-        }
-    }
-
-    /// Fetch captions through YouTube's first-party Android player context. This
-    /// avoids both the WEB timedtext PoToken and the transcript panel's flaky loader.
-    @MainActor
-    private func nativeYouTubeTranscript(of t: Tab) async -> String {
-        guard let pageURL = t.webView.url else { return "" }
-        let videoID: String
-        if pageURL.host?.lowercased() == "youtu.be" {
-            videoID = pageURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        } else {
-            videoID = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "v" })?.value ?? ""
-        }
-        guard !videoID.isEmpty else { return "" }
-
-        let apiKey: String = await withCheckedContinuation { continuation in
-            var resolved = false
-            let finish: (String) -> Void = { value in
-                guard !resolved else { return }; resolved = true
-                continuation.resume(returning: value)
-            }
-            t.webView.evaluateJavaScript("window.ytcfg && (window.ytcfg.get ? window.ytcfg.get('INNERTUBE_API_KEY') : window.ytcfg.data_ && window.ytcfg.data_.INNERTUBE_API_KEY) || ''") { value, _ in
-                finish(value as? String ?? "")
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { finish("") }
-        }
-        guard !apiKey.isEmpty,
-              let playerURL = URL(string: "https://www.youtube.com/youtubei/v1/player?key=\(apiKey)") else { return "" }
-
-        do {
-            let payload: [String: Any] = [
-                "context": ["client": [
-                    "clientName": "ANDROID", "clientVersion": "20.10.38",
-                    "androidSdkVersion": 35, "hl": "en", "gl": "US"
-                ]],
-                "videoId": videoID
-            ]
-            var request = URLRequest(url: playerURL)
-            request.timeoutInterval = 15
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("3", forHTTPHeaderField: "X-Youtube-Client-Name")
-            request.setValue("20.10.38", forHTTPHeaderField: "X-Youtube-Client-Version")
-            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-            let (playerData, playerResponse) = try await URLSession.shared.data(for: request)
-            guard (playerResponse as? HTTPURLResponse)?.statusCode == 200,
-                  let root = try JSONSerialization.jsonObject(with: playerData) as? [String: Any],
-                  let captions = root["captions"] as? [String: Any],
-                  let renderer = captions["playerCaptionsTracklistRenderer"] as? [String: Any],
-                  let tracks = renderer["captionTracks"] as? [[String: Any]], !tracks.isEmpty else { return "" }
-            let track = tracks.first(where: { ($0["languageCode"] as? String)?.hasPrefix("en") == true }) ?? tracks[0]
-            guard let base = track["baseUrl"] as? String,
-                  var components = URLComponents(string: base) else { return "" }
-            var items = components.queryItems ?? []
-            items.removeAll { $0.name == "fmt" }
-            items.append(URLQueryItem(name: "fmt", value: "json3"))
-            components.queryItems = items
-            guard let captionURL = components.url else { return "" }
-
-            var captionRequest = URLRequest(url: captionURL)
-            captionRequest.timeoutInterval = 15
-            captionRequest.setValue(pageURL.absoluteString, forHTTPHeaderField: "Referer")
-            let (captionData, captionResponse) = try await URLSession.shared.data(for: captionRequest)
-            guard (captionResponse as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: captionData) as? [String: Any],
-                  let events = json["events"] as? [[String: Any]] else { return "" }
-            let text = events.compactMap { event -> String? in
-                guard let segments = event["segs"] as? [[String: Any]] else { return nil }
-                return segments.compactMap { $0["utf8"] as? String }.joined()
-            }.joined(separator: " ")
-            return text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch {
-            ailog("Native YouTube transcript fallback: \(error.localizedDescription)")
-            return ""
-        }
-    }
-
-    private var creatorPreparationTask: Task<Void, Never>?
-    private var creatorPreparationID: UUID?
-
-    func runCreatorTools() {
-        guard aeroEnabled else { openInternal(.settings); return }
-        guard creatorPreparationTask == nil, !llm.isRunning else { return }
-        guard let t = current, isYouTubeVideo(t), let url = t.webView.url else {
-            assistant.addAI("Open a YouTube video, then choose Creator Tools or type /youtube.", chips: [])
-            updateCreatorToolsAvailability()
-            return
-        }
-        if !assistantOpen { setAssistant(true) }
-        assistant.setImageMode(false)
-        pendingCreatorVideoTab = t        // summary will open split next to this video
-        let title = t.title.isEmpty == false ? t.title : "this YouTube video"
-        let preparationID = UUID()
-        creatorPreparationID = preparationID
-        assistant.setInputEnabled(false, placeholder: "Reading video transcript…")
-        assistant.setRunning(true)
-        assistant.showTaskLoader("Reading video transcript…")
-        creatorPreparationTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                if self.creatorPreparationID == preparationID {
-                    self.creatorPreparationTask = nil
-                    self.creatorPreparationID = nil
-                }
-            }
-            let transcript = await self.youTubeTranscript(of: t)
-            guard !Task.isCancelled else { return }
-            self.ailog("YouTube transcript characters: \(transcript.count)")
-            // The analysis covers packaging (title, thumbnail, views) — give it eyes:
-            // on-device OCR of what's on screen, sent as text.
-            self.assistant.showTaskLoader("Inspecting video page…")
-            let seen = await self.screenLines(t).joined(separator: "\n")
-            guard !Task.isCancelled else { return }
-            guard t.webView.url == url else {
-                self.pendingCreatorVideoTab = nil
-                self.assistant.setRunning(false)
-                self.assistant.setInputEnabled(true)
-                self.assistant.hideTaskLoader()
-                self.assistant.addAI("The video changed while I was reading it. Run Creator Tools again on the video you want analyzed.", chips: [])
-                return
-            }
-            self.aiPendingTaskMode = "youtube"
-            let tBlock = transcript.isEmpty
-                ? "(No captions/transcript available for this video — analyze from the page metadata.)"
-                : "Video transcript (the actual spoken content — use this as your primary source):\n\(String(transcript.prefix(14000)))"
-            self.sendToAI("""
-            Creator Tools beta: analyze the current YouTube video for a creator.
-
-            Page: \(title)
-            URL: \(url.absoluteString)
-
-            \(tBlock)
-            \(seen.isEmpty ? "" : "\nWhat's visibly on the video page right now (screenshot read with OCR — title, thumbnail/frame text, channel, view counts, description snippet; [position] = where on screen):\n\(String(seen.prefix(3000)))\n")
-            Keep it practical and concise. If this looks like YouTube Studio or the user's own channel/video, focus on actionable improvements. If it's another channel, treat it as competitive creative analysis.
-
-            Cover:
-            - Packaging read: title, thumbnail, hook, promise, audience, and format
-            - What the video actually delivers (from the transcript) vs. what the packaging promises
-            - What is likely working
-            - What may be hurting clicks or retention
-            - 5 stronger title or angle options
-            - 3 thumbnail direction ideas
-            - 3 next-video ideas grounded in what this video covered
-            """, displayText: "Analyze this video with Creator Tools", includePageContext: false)
-        }
-    }
-
-    private func pageSummarizePrompt(_ prompt: String) -> String {
-        prompt.isEmpty
-            ? "Give me a clear TL;DR of the page I'm currently viewing: one or two sentences up top, then the key points as short bullets. Use the current page text I gave you — don't search unless it's genuinely missing."
-            : "Summarize the page I'm viewing, focused on: \(prompt). Lead with a one-line takeaway, then bullets."
-    }
-
-    // MARK: - Tasks (the /slash command palette)
-
-    /// Set by the /research Task so the next Aero answer is forced onto the
-    /// "Research, wrapped." page even if the keyword heuristic wouldn't catch it.
-    var forceResearchSummary = false
-
-    /// Set by a Task that needs its own pipeline ("summarize" / "factcheck");
-    /// Agent.run takes it (once) at the start of the next Aero turn.
-    var aiPendingTaskMode: String?
-    @MainActor func aiTakeTaskMode() async -> String? {
-        defer { aiPendingTaskMode = nil }
-        return aiPendingTaskMode
-    }
-
-    /// The YouTube tab a Creator Tools run was launched from. When the analysis comes
-    /// back, the summary opens in a split right next to the video.
-    weak var pendingCreatorVideoTab: Tab?
-
-    /// Pop the themed Task palette above the Aero input, filtered by what's typed
-    /// after "/". Reuses our custom suggestions popover (not a system menu) so it
-    /// matches Breeze; picking a row fills "/slug " into the Aero input.
-    func aiSlashTasks(_ token: String) {
-        let matches = BreezeTask.suggestions(for: token)
-        guard !matches.isEmpty else { suggestionsPopover.hide(); return }
-        let items = matches.map { SuggestionItem(title: $0.title, url: "/\($0.slug)", type: .task, subtitle: $0.subtitle) }
-        suggestionsPopover.show(relativeTo: assistant.input, items: items, preferredEdge: .maxY)
-    }
-
-    /// Run a Task. Page-based Tasks (summarize / youtube) act on the current tab;
-    /// prompt-based Tasks (research / fact-check) frame the user's text for Aero.
-    func runTask(_ task: BreezeTask, prompt: String) {
-        guard aeroEnabled else { openInternal(.settings); return }
-        if task.slug != "youtube" && current?.isNewTab == true {
-            newFullscreenChat()
-        } else if current?.isChatTab != true && !assistantOpen {
-            setAssistant(true)
-        }
-        assistant.setImageMode(false)
-        switch task.slug {
-        case "youtube":
-            runCreatorTools()
-        case "summarize":
-            if let t = current, isYouTubeVideo(t) {
-                // On YouTube, summarize from the actual transcript, not the page chrome.
-                Task { [weak self] in
-                    guard let self else { return }
-                    let transcript = await self.youTubeTranscript(of: t)
-                    if transcript.isEmpty {
-                        self.aiPendingTaskMode = "summarize"
-                        self.sendToAI(self.pageSummarizePrompt(prompt))
-                    } else {
-                        let focus = prompt.isEmpty ? "" : " Focus on: \(prompt)."
-                        self.sendToAI("Summarize this YouTube video from its transcript. Lead with a one-line takeaway, then the key points as short bullets, and note anything surprising.\(focus)\n\nTranscript:\n\(String(transcript.prefix(14000)))")
-                    }
-                }
-            } else {
-                aiPendingTaskMode = "summarize"
-                sendToAI(pageSummarizePrompt(prompt))
-            }
-        case "factcheck":
-            let claim = prompt.isEmpty ? "the main claim on the page I'm currently viewing" : prompt
-            aiPendingTaskMode = "factcheck"
-            sendToAI("Fact-check this and tell me plainly whether it's TRUE, FALSE, or MIXED, then explain briefly with the sources you checked: \(claim)")
-        case "research":
-            // The literal word "research" is what flips Aero into multi-source research
-            // mode (Agent reads several pages); the flag forces the summary page.
-            forceResearchSummary = true
-            if prompt.isEmpty {
-                sendToAI("Research the page I'm currently viewing and give me a thorough, sourced rundown.")
-            } else {
-                sendToAI("Research \(prompt)")
-            }
-        default:
-            if !prompt.isEmpty { sendToAI(prompt) }
-        }
-    }
-
-    /// Write the Creator Tools breakdown to a tab-hosted page and open it in a split
-    /// next to the video — summary in one pane, the YouTube video in the other.
-    func openCreatorSummarySplit(answer: String, video: Tab, chips: [String]) {
-        let q = video.title.isEmpty ? "This YouTube video" : video.title
-        guard tabs.contains(where: { $0 === video }),
-              let url = writeResearchSummaryPage(query: q, answer: answer,
-                                                 pill: "Aero Creator Tools",
-                                                 heading: "Creator breakdown.",
-                                                 kind: "creator") else {
-            assistant.addAI(answer, chips: chips)   // fall back to a normal chat reply
-            return
-        }
-        let summary = Tab(); summary.isNewTab = false; summary.isChatTab = false
-        summary.title = "Creator breakdown"
-        wire(summary)
-        tabs.append(summary)
-        active = tabs.count - 1
-        summary.webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        // Pair the summary (now current) with the video as a split.
-        if !video.isNewTab && !video.isChatTab { enterSplit(video) } else { showActive() }
-        refreshSidebar()
-        assistant.addAI("Opened your Creator Tools breakdown in a split next to the video.", chips: chips)
-    }
-
-    func newChat() {
-        assistant.startNewChat()
-        aiExtras.removeAll { $0.imageText != nil }   // drop attachments; keep nothing stale
-        updateAIContextPills()
-        llm.resetChat()
-    }
-
-    /// Open or switch to the dedicated chat tab.
-    func toggleAssistantFullscreen() {
-        // If there's already a chat tab, switch to it
-        if let i = tabs.firstIndex(where: { $0.isChatTab }) {
-            assistant.prepareForFullscreenReparent()
-            select(i)
-            return
-        }
-        // Create a new chat tab
-        let t = Tab(); t.isNewTab = false; t.isChatTab = true; t.title = "Aero Chat"
-        wire(t)
-        tabs.append(t); active = tabs.count - 1
-        // Close the sidebar assistant panel
-        assistant.prepareForFullscreenReparent()
-        if assistantOpen { setAssistant(false) }
-        prepareAIStatus()
-        updateAIContextPills()
-        showActive(); refreshSidebar()
-    }
-
-    /// ⇧⌘T — jump straight to a fresh, blank full-window chat ready for a typed
-    /// request. Unlike the new-tab Ask bar (which routes between search/navigate/
-    /// AI), this always starts an independent full-window chat conversation. Any
-    /// previous chat is preserved in History → Breeze AI chats.
-    func newFullscreenChat() {
-        guard aeroEnabled else { openInternal(.settings); return }
-        if let i = tabs.firstIndex(where: { $0.isChatTab }) {
-            assistant.prepareForFullscreenReparent()
-            active = i
-        } else {
-            let t = Tab(); t.isNewTab = false; t.isChatTab = true; t.title = "Aero Chat"
-            wire(t)
-            tabs.append(t); active = tabs.count - 1
-        }
-        assistant.prepareForFullscreenReparent()
-        if assistantOpen { setAssistant(false) }
-        prepareAIStatus()
-        newChat()                       // fresh, blank conversation
-        updateAIContextPills()
-        showActive(); refreshSidebar()  // chat-tab showActive() focuses the input
-    }
-
-    func sendToAI(_ text: String, displayText: String? = nil, includePageContext: Bool = true) {
-        guard aeroEnabled else { openInternal(.settings); return }
-        // Cloud not configured → warn instead of firing a doomed request.
-        if !llm.ready {
-            assistant.addUser(displayText ?? text)
-            assistant.addAI("Aero is not configured in this build yet. Use the BreezeTest build with the Worker URL embedded.", chips: [])
-            prepareAIStatus()
-            return
-        }
-        ailog("sendToAI (Breeze Cloud, \(text.count) characters)")
-        aiVisitedSources.removeAll()
-        assistant.addUser(displayText ?? text)
-        assistant.setInputEnabled(false, placeholder: "Thinking…")
-        let working = text.range(of: "research", options: .caseInsensitive) != nil ? "Researching…" : "Thinking…"
-        assistant.setStatus(working)
-        assistant.showTaskLoader(working)
-        assistant.setRunning(true)
-        showRainbowGlow()
-
-        Task { [weak self] in
-            guard let self else { return }
-            let contexts = includePageContext ? await self.gatherContexts() : []
-            let labels = contexts.map { $0.label }
-            let history = Store.shared.settings["aiUseChatHistory"] as? Bool != false ? self.assistant.messages : []
-            let done: (Result<(String, [String]), Error>) -> Void = { [weak self] r in
-                guard let self else { return }
-                self.ailog("model returned")
-                self.hideRainbowGlow()
-                self.assistant.hideTaskLoader()
-                self.assistant.setRunning(false)
-                self.assistant.setStatus(nil); self.assistant.setInputEnabled(true); self.assistant.focusInput()
-                switch r {
-                case .success(let (answer, toolChips)):
-                    let chips = labels + toolChips
-                    let textAns = answer.isEmpty ? "…" : answer
-                    // Creator Tools → open the breakdown in a split next to the video.
-                    if let video = self.pendingCreatorVideoTab {
-                        self.pendingCreatorVideoTab = nil
-                        if textAns.count > 120 {
-                            self.openCreatorSummarySplit(answer: textAns, video: video, chips: chips)
-                            self.broadcastToInternalPages()
-                            self.saveAgentSnapshotAndWalkthrough(query: text, answer: textAns)
-                            return
-                        }
-                    }
-                    let openedSummary = self.openResearchSummaryIfNeeded(query: text, answer: textAns, chips: toolChips)
-                    if openedSummary {
-                        self.assistant.addAI("Your research summary is open.\n\n" + textAns, chips: chips)
-                    } else {
-                        self.assistant.addAI(textAns, chips: chips)
-                    }
-                    self.broadcastToInternalPages()   // refresh the usage/cost readout on any open Settings page
-                    self.saveAgentSnapshotAndWalkthrough(query: text, answer: textAns)
-                case .failure(let e):
-                    self.forceResearchSummary = false
-                    self.pendingCreatorVideoTab = nil
-                    self.assistant.addAI("Sorry — \(e.localizedDescription)", chips: [])
-                }
-            }
-            self.llm.send(text, history: history, contexts: contexts, images: self.aiExtras.compactMap { $0.imageData }, completion: done)
-        }
-    }
-
-    @discardableResult
-    func openResearchSummaryIfNeeded(query: String, answer: String, chips: [String]) -> Bool {
-        let q = query.lowercased()
-        // The standalone "Research, wrapped." page is summoned when the user runs the
-        // /research Task (forceResearchSummary) or literally asks to "research" — NOT
-        // on plain lookups like "find pizza near me", which used to hijack the page.
-        let force = forceResearchSummary
-        forceResearchSummary = false
-        let researchy = force || (q.contains("research") && !q.contains("without opening") && !q.contains("do not open") && !q.contains("keep everything here") && !q.contains("keep it in chat"))
-        let transactional = q.contains("fill ") || q.contains("type ") || q.contains("click ") ||
-            q.contains("email ") || q.contains("log in") || q.contains("sign in") || q.contains("submit")
-        guard researchy && !transactional && answer.count > (force ? 120 : 180) else { return false }
-        guard let url = writeResearchSummaryPage(query: query, answer: answer) else { return false }
-        let tab: Tab
-        if let cur = current, !cur.isChatTab {
-            tab = cur
-        } else {
-            tab = Tab()
-            wire(tab)
-            tabs.append(tab)
-            active = tabs.count - 1
-        }
-        tab.isNewTab = false
-        tab.isChatTab = false
-        tab.title = "Research Summary"
-        showActive()
-        tab.webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        refreshSidebar()
-        if !assistantOpen { setAssistant(true) }
-        assistant.focusInput()
-        return true
-    }
-
-    func writeResearchSummaryPage(query: String, answer: String,
-                                  pill: String = "Aero Research Summary",
-                                  heading: String = "Research, wrapped.",
-                                  kind: String = "research") -> URL? {
-        let dir = Store.shared.supportDirectory.appendingPathComponent("Research Summaries", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("research-\(Int(Date().timeIntervalSince1970)).html")
-        var links = extractLinks(from: answer)
-        for source in aiVisitedSources where !links.contains(where: { $0.1 == source.1 }) {
-            links.append(source)
-        }
-        let html = researchSummaryHTML(query: query, answer: answer, links: Array(links.prefix(12)), pill: pill, heading: heading)
-        do {
-            try html.write(to: url, atomically: true, encoding: .utf8)
-            Store.shared.addSummary(kind: kind, title: query, file: url.lastPathComponent)
-            broadcastToInternalPages()   // refresh any open History page
-            return url
-        } catch {
-            print("Breeze research summary write failed: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    func extractLinks(from markdown: String) -> [(String, String)] {
-        let pattern = #"(?:(?:\[(.*?)\]\((https?://[^\s)]+)\))|(https?://[^\s)]+))"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let ns = markdown as NSString
-        var out: [(String, String)] = []
-        for m in regex.matches(in: markdown, range: NSRange(location: 0, length: ns.length)) {
-            let title = m.range(at: 1).location == NSNotFound ? "" : ns.substring(with: m.range(at: 1))
-            let rawURL = m.range(at: 2).location == NSNotFound ? ns.substring(with: m.range(at: 3)) : ns.substring(with: m.range(at: 2))
-            let cleanURL = rawURL.trimmingCharacters(in: CharacterSet(charactersIn: ".,;"))
-            let label = title.isEmpty ? (URL(string: cleanURL)?.host ?? cleanURL) : title
-            if !out.contains(where: { $0.1 == cleanURL }) { out.append((label, cleanURL)) }
-            if out.count >= 12 { break }
-        }
-        return out
-    }
-
-    func markdownToResearchHTML(_ text: String) -> String {
-        var html = text.htmlEscaped
-        if let regex = try? NSRegularExpression(pattern: #"\*\*(.*?)\*\*"#) {
-            html = regex.stringByReplacingMatches(in: html, range: NSRange(location: 0, length: (html as NSString).length), withTemplate: "<strong>$1</strong>")
-        }
-        if let regex = try? NSRegularExpression(pattern: #"(?<![\w*])\*([^*\n]+?)\*(?![\w*])"#) {
-            html = regex.stringByReplacingMatches(in: html, range: NSRange(location: 0, length: (html as NSString).length), withTemplate: "<em>$1</em>")
-        }
-        if let regex = try? NSRegularExpression(pattern: #"\[(.*?)\]\((https?://[^\s)]+)\)"#) {
-            html = regex.stringByReplacingMatches(in: html, range: NSRange(location: 0, length: (html as NSString).length), withTemplate: "<a href=\"$2\">$1</a>")
-        }
-        if let regex = try? NSRegularExpression(pattern: #"(?<!["=])(https?://[^\s<]+)"#) {
-            html = regex.stringByReplacingMatches(in: html, range: NSRange(location: 0, length: (html as NSString).length), withTemplate: "<a href=\"$1\">$1</a>")
-        }
-        let lines = html.components(separatedBy: .newlines)
-        var out: [String] = []
-        var inList = false
-        for raw in lines {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("### ") {
-                if inList { out.append("</ul>"); inList = false }
-                out.append("<h3>\(String(line.dropFirst(4)))</h3>")
-            } else if line.hasPrefix("## ") {
-                if inList { out.append("</ul>"); inList = false }
-                out.append("<h2>\(String(line.dropFirst(3)))</h2>")
-            } else if line.hasPrefix("# ") {
-                if inList { out.append("</ul>"); inList = false }
-                out.append("<h1>\(String(line.dropFirst(2)))</h1>")
-            } else if line.hasPrefix("- ") || line.hasPrefix("• ") {
-                if !inList { out.append("<ul>"); inList = true }
-                out.append("<li>\(String(line.dropFirst(2)))</li>")
-            } else if line.isEmpty {
-                if inList { out.append("</ul>"); inList = false }
-            } else {
-                if inList { out.append("</ul>"); inList = false }
-                out.append("<p>\(line)</p>")
-            }
-        }
-        if inList { out.append("</ul>") }
-        return out.joined(separator: "\n")
-    }
-
-    /// The real Aero icon (nav-icon.png) as a base64 data URI, so internal HTML pages
-    /// written outside the bundle (e.g. the Research summary) can show the actual
-    /// brand mark instead of a stand-in glyph.
-    func navIconDataURI() -> String? {
-        var data: Data?
-        if let url = Bundle.main.url(forResource: "nav-icon", withExtension: "png") {
-            data = try? Data(contentsOf: url)
-        }
-        if data == nil {
-            for p in ["../ui/nav-icon.png", "ui/nav-icon.png", "../nav-icon.png", "nav-icon.png"] {
-                if let d = try? Data(contentsOf: URL(fileURLWithPath: p)) { data = d; break }
-            }
-        }
-        guard let d = data else { return nil }
-        return "data:image/png;base64," + d.base64EncodedString()
-    }
-
-    func researchSummaryHTML(query: String, answer: String, links: [(String, String)],
-                             pill: String = "Aero Research Summary",
-                             heading: String = "Research, wrapped.") -> String {
-        let body = markdownToResearchHTML(answer)
-        let linkCards = links.map { label, url in
-            "<a class=\"source\" href=\"\(url.htmlEscaped)\"><span>\(label.htmlEscaped)</span><small>\((URL(string: url)?.host ?? url).htmlEscaped)</small></a>"
-        }.joined(separator: "\n")
-        // Prefer the real Aero PNG; fall back to a drawn navigation arrow if it's missing.
-        let navURI = navIconDataURI()
-        let mark = navURI != nil
-            ? "<div class=\"mark\"><img src=\"\(navURI!)\" alt=\"Aero\"/></div>"
-            : "<div class=\"mark mark--draw\"><svg viewBox=\"0 0 24 24\"><path d=\"M3 11 22 2 13 21 11 13 3 11Z\"/></svg></div>"
-        return """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Research Summary — Breeze</title>
-        <style>
-        :root{color-scheme:light dark;--bg:#ffffff;--card:rgba(255,255,255,.72);--text:#23232a;--soft:rgba(35,35,42,.58);--accent:#3aa6b9;--line:rgba(0,0,0,.08);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-        @media(prefers-color-scheme:dark){:root{--bg:#000000;--card:rgba(255,255,255,.055);--text:#ececf0;--soft:rgba(236,236,240,.55);--line:rgba(255,255,255,.11)}}
-        *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);padding:56px 24px 84px}.wrap{max-width:860px;margin:0 auto}
-        header{text-align:center;margin-bottom:34px;animation:rise .45s cubic-bezier(.22,1,.36,1)}.mark{width:64px;height:64px;margin:0 auto 16px;display:grid;place-items:center;filter:drop-shadow(0 18px 42px color-mix(in srgb,var(--accent) 32%,transparent))}.mark img{width:64px;height:64px;border-radius:18px;display:block}.mark--draw{border-radius:18px;background:linear-gradient(135deg,var(--accent),#7c5bfa)}.mark--draw svg{width:30px;height:30px;fill:white;stroke:white;stroke-width:1.6;stroke-linejoin:round}
-        .pill{display:inline-block;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);font-size:12px;font-weight:750;padding:6px 12px;border-radius:999px;margin-bottom:12px}h1{font-size:44px;line-height:1.02;margin:0;font-weight:800;letter-spacing:-.8px}header p{color:var(--soft);font-size:16px;line-height:1.5;margin:14px auto 0;max-width:720px}
-        .panel{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:30px;box-shadow:0 24px 70px rgba(0,0,0,.14);backdrop-filter:blur(18px);animation:rise .55s cubic-bezier(.22,1,.36,1)}
-        .summary h1{font-size:30px}.summary h2{font-size:20px;margin:28px 0 10px}.summary h3{font-size:17px;margin:22px 0 8px}.summary p,.summary li{font-size:15.5px;line-height:1.62;color:var(--text)}.summary ul{padding-left:20px}.summary a{color:var(--accent);font-weight:700}
-        .sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:26px}.source{display:flex;flex-direction:column;gap:3px;padding:13px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,transparent);text-decoration:none;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent)}.source span{color:var(--text);font-weight:750}.source small{color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-        </style></head><body><div class="wrap"><header>\(mark)<div class="pill">\(pill.htmlEscaped)</div><h1>\(heading.htmlEscaped)</h1><p>\(query.htmlEscaped)</p></header><main class="panel summary">\(body)\(links.isEmpty ? "" : "<h2>Sources</h2><div class=\"sources\">\(linkCards)</div>")</main></div></body></html>
-        """
-    }
-
-    func downloadAIImage(path: String) {
-        let source = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        let stamp = DateFormatter()
-        stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let base = "Aero Image \(stamp.string(from: Date()))"
-        var dest = dir.appendingPathComponent("\(base).png")
-        var i = 2
-        while FileManager.default.fileExists(atPath: dest.path) {
-            dest = dir.appendingPathComponent("\(base) \(i).png")
-            i += 1
-        }
-        do {
-            try FileManager.default.copyItem(at: source, to: dest)
-            NSWorkspace.shared.activateFileViewerSelecting([dest])
-        } catch {
-            NSSound.beep()
-        }
-    }
-
-    func saveAgentSnapshotAndWalkthrough(query: String, answer: String) {
-        guard let current = current, !current.isNewTab, !current.isPrivate else { return }
-        let config = WKSnapshotConfiguration()
-        current.webView.takeSnapshot(with: config) { [weak self] image, _ in
-            guard let _ = self, let img = image else { return }
-            
-            // Was a hardcoded Antigravity dev path that doesn't exist on user machines
-            // (3.1.0 leak); write to the app's own Application Support folder instead.
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            let baseDir = appSupport.appendingPathComponent("Breeze/agent").path
-            try? FileManager.default.createDirectory(atPath: baseDir, withIntermediateDirectories: true)
-            let imgURL = URL(fileURLWithPath: baseDir).appendingPathComponent("agent_snapshot.png")
-            
-            if let tiff = img.tiffRepresentation,
-               let rep = NSBitmapImageRep(data: tiff),
-               let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: imgURL)
-            }
-            
-            let walkthroughURL = URL(fileURLWithPath: baseDir).appendingPathComponent("walkthrough.md")
-            var content = ""
-            if let existingData = try? Data(contentsOf: walkthroughURL),
-               let existingStr = String(data: existingData, encoding: .utf8) {
-                content = existingStr
-            }
-            
-            let summarySection = """
-            ## Last Agent Action Summary
-            * **User Query:** "\(query)"
-            * **AI Answer / Outcome:**
-              \(answer.replacingOccurrences(of: "\n", with: "\n  "))
-            
-            ![Agent Stop State](file://\(imgURL.path))
-            
-            ---
-            
-            """
-            
-            let lines = content.components(separatedBy: "\n")
-            var newLines: [String] = []
-            var inserted = false
-            
-            for line in lines {
-                newLines.append(line)
-                if !inserted && line.hasPrefix("# ") {
-                    newLines.append("")
-                    newLines.append(summarySection)
-                    inserted = true
-                }
-            }
-            
-            let finalContent: String
-            if !inserted {
-                finalContent = summarySection + content
-            } else {
-                finalContent = newLines.joined(separator: "\n")
-            }
-            
-            try? finalContent.data(using: .utf8)?.write(to: walkthroughURL)
-        }
-    }
-
-    // MARK: - Rainbow glow border --------------------------------------------
-
-    private func createGlowPath(bounds: CGRect) -> CGPath {
-        let path = CGMutablePath()
-        let outer = CGPath(roundedRect: bounds.insetBy(dx: 12, dy: 12), cornerWidth: 32, cornerHeight: 32, transform: nil)
-        let inner = CGPath(roundedRect: bounds.insetBy(dx: 36, dy: 36), cornerWidth: 20, cornerHeight: 20, transform: nil)
-        path.addPath(outer)
-        path.addPath(inner)
-        return path
-    }
-
-    func showRainbowGlow() {
-        guard glowPanel == nil else { return }
-        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first ?? NSScreen.screens[0]
-        let screenFrame = screen.frame
-
-        let panel = NSPanel(contentRect: screenFrame,
-                            styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered,
-                            defer: false)
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        panel.orderFrontRegardless()
-
-        let contentView = NSView(frame: NSRect(origin: .zero, size: screenFrame.size))
-        contentView.wantsLayer = true
-        panel.contentView = contentView
-
-        guard let rootLayer = contentView.layer else { return }
-
-        let container = CALayer()
-        container.frame = rootLayer.bounds
-        container.name = "rainbowGlowContainer"
-
-        let maskedLayer = CALayer()
-        maskedLayer.frame = container.bounds
-        maskedLayer.name = "rainbowGlowMasked"
-
-        // Mask: only show a 24pt border around the edge
-        let mask = CAShapeLayer()
-        mask.path = createGlowPath(bounds: container.bounds)
-        mask.fillRule = .evenOdd
-        maskedLayer.mask = mask
-
-        // Add a Gaussian blur filter to the container to soften the masked border (Siri style bloom)
-        if let blur = CIFilter(name: "CIGaussianBlur") {
-            blur.name = "glowBlur"
-            blur.setValue(20.0, forKey: "inputRadius")
-            container.filters = [blur]
-        }
-
-        // Conic gradient layer (square, larger than window, centered)
-        let size = max(container.bounds.width, container.bounds.height) * 1.5
-        let gl = CAGradientLayer()
-        gl.type = .conic
-        gl.startPoint = CGPoint(x: 0.5, y: 0.5)
-        gl.endPoint = CGPoint(x: 0.5, y: 0)
-        gl.colors = [
-            NSColor(red: 1.0, green: 0.2, blue: 0.3, alpha: 0.9).cgColor,   // red
-            NSColor(red: 1.0, green: 0.6, blue: 0.1, alpha: 0.9).cgColor,   // orange
-            NSColor(red: 1.0, green: 0.9, blue: 0.2, alpha: 0.9).cgColor,   // yellow
-            NSColor(red: 0.2, green: 0.9, blue: 0.4, alpha: 0.9).cgColor,   // green
-            NSColor(red: 0.2, green: 0.7, blue: 1.0, alpha: 0.9).cgColor,   // blue
-            NSColor(red: 0.6, green: 0.3, blue: 1.0, alpha: 0.9).cgColor,   // purple
-            NSColor(red: 1.0, green: 0.2, blue: 0.6, alpha: 0.9).cgColor,   // pink
-            NSColor(red: 1.0, green: 0.2, blue: 0.3, alpha: 0.9).cgColor,   // back to red
-        ]
-        gl.frame = CGRect(x: (container.bounds.width - size)/2, y: (container.bounds.height - size)/2, width: size, height: size)
-        gl.name = "rainbowGlow"
-
-        maskedLayer.addSublayer(gl)
-        container.addSublayer(maskedLayer)
-        rootLayer.addSublayer(container)
-
-        glowPanel = panel
-        rainbowContainer = container
-        rainbowLayer = gl
-        rainbowMask = mask
-
-        // Spin the gradient continuously
-        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-        spin.fromValue = 0
-        spin.toValue = CGFloat.pi * 2
-        spin.duration = 2.5
-        spin.repeatCount = .infinity
-        spin.isRemovedOnCompletion = false
-        gl.add(spin, forKey: "rainbowSpin")
-
-        // Subtle pulse
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.7
-        pulse.toValue = 1.0
-        pulse.duration = 0.8
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        container.add(pulse, forKey: "rainbowPulse")
-    }
-
-    func hideRainbowGlow() {
-        guard let panel = glowPanel, let container = rainbowContainer else { return }
-        // Fade out then remove panel
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            panel.close()
-            self?.glowPanel = nil
-            self?.rainbowContainer = nil
-            self?.rainbowLayer = nil
-            self?.rainbowMask = nil
-        }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = container.presentation()?.opacity ?? 1.0
-        fade.toValue = 0
-        fade.duration = 0.4
-        fade.fillMode = .forwards
-        fade.isRemovedOnCompletion = false
-        container.add(fade, forKey: "fadeOut")
-        CATransaction.commit()
-    }
-
-    func updateRainbowFrame() {
-        guard let panel = glowPanel, let container = rainbowContainer, let gl = rainbowLayer else { return }
-        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first ?? NSScreen.screens[0]
-        let screenFrame = screen.frame
-        if panel.frame != screenFrame {
-            panel.setFrame(screenFrame, display: true)
-        }
-        container.frame = CGRect(origin: .zero, size: screenFrame.size)
-        if let maskedLayer = container.sublayers?.first(where: { $0.name == "rainbowGlowMasked" }) {
-            maskedLayer.frame = container.bounds
-        }
-        if let mask = rainbowMask {
-            mask.path = createGlowPath(bounds: container.bounds)
-        }
-        let size = max(container.bounds.width, container.bounds.height) * 1.5
-        gl.frame = CGRect(x: (container.bounds.width - size)/2, y: (container.bounds.height - size)/2, width: size, height: size)
-    }
-
-
-    func ctxLabel(_ t: Tab) -> String {
-        let s = t.title.isEmpty ? hostOf(t.webView.url) : t.title
-        return String(s.prefix(34))
-    }
-
-    @MainActor func gatherContexts() async -> [AIContext] {
-        var out: [AIContext] = []
-        for e in aiExtras {
-            if let t = e.tab, tabs.contains(where: { $0.id == t.id }), t.id != current?.id {
-                out.append(AIContext(label: e.label, text: await readPageText(of: t)))
-            } else if let txt = e.imageText {
-                out.append(AIContext(label: e.label, text: txt))
-            }
-        }
-        return out
-    }
-
-    @MainActor func aiBrowserContext(_ kind: String) async -> String {
-        var out: [AIContext] = []
-        // Broader context is controlled by the user and requested on demand. Current page and explicit @-mentions are always
-        // available; history/bookmarks/other tabs only go out when enabled in Settings.
-        let recentHistory = Store.shared.history.prefix(15)
-        if kind == "history" && Store.shared.bool("aiIncludeHistory"), !recentHistory.isEmpty {
-            let lines = recentHistory.compactMap { h -> String? in
-                guard let url = h["url"] as? String, let title = h["title"] as? String else { return nil }
-                return "• \(title) (\(url))"
-            }
-            out.append(AIContext(label: "Recent history", text: "Recent browsing history:\n" + lines.joined(separator: "\n")))
-        }
-        let bookmarks = Store.shared.bookmarks.prefix(20)
-        if kind == "bookmarks" && Store.shared.bool("aiIncludeBookmarks"), !bookmarks.isEmpty {
-            let lines = bookmarks.compactMap { b -> String? in
-                guard let url = b["url"] as? String, let title = b["title"] as? String else { return nil }
-                return "• \(title) (\(url))"
-            }
-            out.append(AIContext(label: "Bookmarks", text: "User's bookmarks:\n" + lines.joined(separator: "\n")))
-        }
-        let openTabs = tabs.filter { !$0.isNewTab && !$0.isChatTab && $0.id != current?.id }
-        if kind == "tabs" && Store.shared.bool("aiIncludeOpenTabs"), !openTabs.isEmpty {
-            let lines = openTabs.map { "• \($0.title) (\(hostOf($0.webView.url)))" }
-            out.append(AIContext(label: "Open tabs", text: "Other open tabs:\n" + lines.joined(separator: "\n")))
-        }
-        return out.isEmpty ? "Access disabled in Settings or no matching context available." : out.map { $0.text }.joined(separator: "\n")
-    }
-
-    func aiAtMention() {
-        var entries: [MenuEntry] = []
-        for t in tabs where !t.isNewTab && t.id != current?.id && !aiExtras.contains(where: { $0.tab?.id == t.id }) {
-            entries.append(.item(ctxLabel(t), { [weak self] in self?.addAIContextTab(t) }))
-        }
-        if entries.isEmpty { entries = [.disabled("No other tabs to add")] }
-        assistant.popMenuAtInput(buildMenu(entries))
-    }
-    func addAIContextTab(_ t: Tab) {
-        if !aiExtras.contains(where: { $0.tab?.id == t.id }) { aiExtras.append(AIExtra(label: ctxLabel(t), tab: t, imageText: nil)) }
-        updateAIContextPills()
-    }
-    func updateAIContextPills() {
-        let cur = (current?.isNewTab == false) ? ctxLabel(current!) : nil
-        aiExtras = aiExtras.filter { e in e.tab == nil || tabs.contains(where: { $0.id == e.tab!.id }) }
-        assistant.setContextPills(current: cur, extras: aiExtras.map { $0.label })
-    }
-    func removeAIContext(_ index: Int) {
-        if aiExtras.indices.contains(index) { aiExtras.remove(at: index) }
-        updateAIContextPills()
-    }
-
-    // MARK: - Image attachments (Apple Vision OCR + labels) ----------------
-
-    func aiAttachImage() {
-        guard aeroEnabled else { openInternal(.settings); return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .gif, .bmp, .image]
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.begin { [weak self] resp in
-            guard resp == .OK, let self else { return }
-            for url in panel.urls {
-                let name = url.lastPathComponent
-                self.assistant.setStatus("Reading \(name)…")
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let desc = VisionOCR.describe(url)
-                    let imageData = self.pngData(fromFile: url)
-                    DispatchQueue.main.async {
-                        self.aiExtras.append(AIExtra(label: String(name.prefix(28)),
-                                                     tab: nil,
-                                                     imageText: "Attached image \"\(name)\":\n\(desc)",
-                                                     imageData: imageData,
-                                                     imageFilename: self.pngFilename(for: name)))
-                        self.assistant.setStatus(nil)
-                        self.updateAIContextPills()
-                    }
-                }
-            }
-        }
-    }
-
-    func pngFilename(for name: String) -> String {
-        let base = (name as NSString).deletingPathExtension
-        return (base.isEmpty ? "breeze-image" : base) + ".png"
-    }
-
-    func pngData(fromFile url: URL) -> Data? {
-        guard let image = NSImage(contentsOf: url) else { return nil }
-        return pngData(from: image)
-    }
-
-    func pngData(from image: NSImage) -> Data? {
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
-    }
-
-    // MARK: - AI tool callbacks (BrowserAITools) ----------------------------
-
-    /// Lightweight page read for the passive per-message AI context: just the
-    /// title, URL, and a short innerText snippet. Unlike `readText`, it does NOT
-    /// walk every DOM node (getBoundingClientRect/getComputedStyle on thousands of
-    /// elements forces synchronous layout+style recalc — seconds on a heavy page
-    /// like YouTube) and does NOT mutate the DOM. This is what made every chat
-    /// message, even "hi", take ~10s with a page open. The full `readText` scrape
-    /// is reserved for the agentic tools (READ / CLICK / TYPE) that actually need
-    /// the interactive-element map.
-    func readPageText(of t: Tab, limit: Int = 4000) async -> String {
-        await withCheckedContinuation { cont in
-            let js = """
-            (function(){
-              var title = document.title || '';
-              var text = (document.body ? document.body.innerText : '') || '';
-              text = text.trim().replace(/\\s+/g, ' ');
-              if (text.length > \(limit)) text = text.substring(0, \(limit)) + '…';
-              return JSON.stringify({ title: title, url: location.href, text: text });
-            })()
-            """
-            t.webView.evaluateJavaScript(js) { result, _ in
-                guard let s = result as? String,
-                      let d = s.data(using: .utf8),
-                      let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                    cont.resume(returning: "")
-                    return
-                }
-                let title = o["title"] as? String ?? ""
-                let url = o["url"] as? String ?? ""
-                let text = o["text"] as? String ?? ""
-                cont.resume(returning: "URL: \(url)\nPage Title: \(title)\n\nPage text:\n\(text)")
-            }
-        }
-    }
-
-    func readText(of t: Tab) async -> String {
-        await withCheckedContinuation { cont in
-            let js = #"""
-            (function() {
-                // Remove old badges
-                var oldBadges = document.querySelectorAll('.breeze-agent-badge');
-                oldBadges.forEach(function(b) { b.remove(); });
-                
-                function isVisible(el) {
-                    var rect = el.getBoundingClientRect();
-                    if (rect.width === 0 || rect.height === 0) return false;
-                    var style = window.getComputedStyle(el);
-                    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-                    return true;
-                }
-                
-                function isInteractive(el) {
-                    var tag = el.tagName.toLowerCase();
-                    if (tag === 'a' || tag === 'button' || tag === 'input' || tag === 'textarea' || tag === 'select') return true;
-                    if (el.hasAttribute('onclick')) return true;
-                    if (el.isContentEditable) return true;
-                    var role = el.getAttribute('role');
-                    if (role && ['button', 'link', 'checkbox', 'radio', 'textbox', 'tab', 'menuitem'].indexOf(role.toLowerCase()) !== -1) return true;
-                    
-                    var style = window.getComputedStyle(el);
-                    if (style && style.cursor === 'pointer') {
-                        var rect = el.getBoundingClientRect();
-                        if (rect.width > 600 && rect.height > 600) return false;
-                        return true;
-                    }
-                    return false;
-                }
-                
-                function hasInteractiveAncestor(el, list) {
-                    var p = el.parentElement;
-                    while (p && p !== document.body) {
-                        if (list.indexOf(p) !== -1) {
-                            var pTag = p.tagName.toLowerCase();
-                            var pRole = p.getAttribute('role');
-                            if (pTag === 'button' || pTag === 'a' || pTag === 'input' || pTag === 'textarea' || pTag === 'select' ||
-                                (pRole && ['button', 'link', 'checkbox', 'radio', 'tab', 'menuitem'].indexOf(pRole.toLowerCase()) !== -1)) {
-                                return true;
-                            }
-                        }
-                        p = p.parentElement;
-                    }
-                    return false;
-                }
-                
-                var selectors = 'a, button, input, textarea, select, [role], [onclick], div, span, p, li, img';
-                var all = Array.from(document.querySelectorAll(selectors));
-                var interactiveList = [];
-                for (var i = 0; i < all.length; i++) {
-                    var el = all[i];
-                    if (isVisible(el) && isInteractive(el)) {
-                        if (!hasInteractiveAncestor(el, interactiveList)) {
-                            interactiveList.push(el);
-                        }
-                    }
-                }
-                
-                var elementStrings = [];
-                var id = 1;
-                for (var i = 0; i < interactiveList.length; i++) {
-                    var el = interactiveList[i];
-                    el.setAttribute('data-breeze-id', id);
-                    
-                    // No visible badge is drawn: data-breeze-id (above) is enough for
-                    // 100% reliable CLICK/TYPE. The numbered overlays cluttered the
-                    // user's view and lingered after the agent finished (3.1.0 regression).
-                    
-                    function labelFor(el) {
-                        var parts = [];
-                        if (el.getAttribute('aria-label')) parts.push('aria="' + el.getAttribute('aria-label') + '"');
-                        if (el.getAttribute('title')) parts.push('title="' + el.getAttribute('title') + '"');
-                        if (el.getAttribute('data-placeholder')) parts.push('placeholder="' + el.getAttribute('data-placeholder') + '"');
-                        if (el.id) {
-                            var lblEl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-                            if (lblEl && lblEl.innerText.trim()) parts.push('label="' + lblEl.innerText.trim().replace(/\s+/g, ' ') + '"');
-                        }
-                        return parts.join(' ');
-                    }
-                    var desc = "";
-                    var tag = el.tagName.toLowerCase();
-                    var role = (el.getAttribute('role') || '').toLowerCase();
-                    if (tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable || role === 'textbox') {
-                        var type = el.getAttribute('type') || 'text';
-                        var placeholder = el.getAttribute('placeholder') || '';
-                        var name = el.getAttribute('name') || '';
-                        var value = el.value || '';
-                        desc = '(Input/' + tag + (role ? ' role=' + role : '') + (el.isContentEditable ? ' contenteditable' : '') + ')';
-                        if (placeholder) desc += ' placeholder="' + placeholder + '"';
-                        if (name) desc += ' name="' + name + '"';
-                        if (value) desc += ' value="' + value + '"';
-                        var extraLabel = labelFor(el);
-                        if (extraLabel) desc += ' ' + extraLabel;
-                    } else {
-                        var text = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
-                        if (text.length > 80) text = text.substring(0, 77) + '...';
-                        desc = '(' + tag + ')';
-                        if (text) desc += ' "' + text + '"';
-                        var href = el.getAttribute('href');
-                        if (href) desc += ' href="' + href + '"';
-                    }
-                    elementStrings.push('[' + id + '] ' + desc);
-                    id++;
-                    if (id > 80) break;
-                }
-                
-                var title = document.title || 'No Title';
-                var pageText = (document.body ? document.body.innerText : '').trim().replace(/\s+/g, ' ');
-                if (pageText.length > 12000) {
-                    pageText = pageText.substring(0, 12000) + '...';
-                }
-                
-                return JSON.stringify({
-                    title: title,
-                    url: window.location.href,
-                    elements: elementStrings,
-                    text: pageText
-                });
-            })()
-            """#
-            t.webView.evaluateJavaScript(js) { result, _ in
-                guard let jsonStr = result as? String,
-                      let data = jsonStr.data(using: .utf8),
-                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                    cont.resume(returning: "Failed to read page content.")
-                    return
-                }
-                
-                let title = obj["title"] as? String ?? "No Title"
-                let url = obj["url"] as? String ?? ""
-                let elements = obj["elements"] as? [String] ?? []
-                let text = obj["text"] as? String ?? ""
-                
-                var formatted = "URL: \(url)\nPage Title: \(title)\n\n"
-                formatted += "Interactive Elements (use CLICK: <ID> or TYPE: <ID> | <value>):\n"
-                if elements.isEmpty {
-                    formatted += "(No interactive elements found on the page)\n"
-                } else {
-                    for el in elements {
-                        formatted += "\(el)\n"
-                    }
-                }
-                formatted += "\nPage text content:\n\(text)"
-                
-                cont.resume(returning: formatted)
-            }
-        }
-    }
-
-    func waitForLoad(_ t: Tab) async {
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            aiNavWaiters[t.id] = cont
-            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
-                if let c = self?.aiNavWaiters.removeValue(forKey: t.id) { c.resume() }
-            }
-        }
-    }
-
-    @MainActor func aiReadCurrentPage() async -> String {
-        guard let t = current, !t.isNewTab else { return "The user is on a blank new-tab page (no web content)." }
-        let text = await readText(of: t)
-        return "Current page (\(t.webView.url?.absoluteString ?? "")):\n\n" + text
-    }
-
-    /// Open a site in the browser (the user's current tab, so they see it) and
-    /// return its title + text so the model can summarize / answer about it.
-    @MainActor func aiOpenURL(_ url: String) async -> String {
-        var s = url.trimmingCharacters(in: .whitespaces)
-        if !s.contains("://") { s = "https://" + s }
-        guard let u0 = URL(string: s), u0.host != nil else { return "Couldn't open \"\(url)\" — that doesn't look like a valid web address." }
-        let u = httpsUpgraded(u0)
-        let t: Tab
-        if let cur = current {
-            cur.isNewTab = false
-            cur.isChatTab = false
-            t = cur
-        }
-        else { let nt = Tab(); nt.isNewTab = false; wire(nt); tabs.append(nt); active = tabs.count - 1; t = nt }
-        showActive(); refreshSidebar()
-        if !assistantOpen { setAssistant(true) }   // dock the chat so the user sees the answer as the page opens
-        assistant.setStatus("Opening \(hostOf(u))…")
-        t.webView.load(URLRequest(url: u))
-        await waitForLoad(t)
-        try? await Task.sleep(nanoseconds: 700_000_000)   // let the page settle
-        var text = await readText(of: t)
-        // Next to no DOM text (canvas app, image-only page, embedded PDF) → read it
-        // off the screen so Aero isn't blind.
-        if let r = text.range(of: "Page text content:\n"), text[r.upperBound...].count < 300 {
-            let seen = await screenRead(t, screens: 1)
-            if !seen.isEmpty { text += "\n\nVisible on screen (OCR):\n" + seen }
-        }
-        let source = (t.webView.title?.isEmpty == false ? t.webView.title! : hostOf(u), u.absoluteString)
-        if !aiVisitedSources.contains(where: { $0.1 == source.1 }) { aiVisitedSources.append(source) }
-        syncChrome(); refreshSidebar()
-        assistant.setStatus("Thinking…")
-        return "Opened \(u.absoluteString) in the browser. Title: \(t.webView.title ?? "")\n\nPage text:\n" + String(text.prefix(8000))
-    }
-
-    @MainActor func aiSearchWeb(_ query: String) async -> String {
-        let t = Tab(); t.isNewTab = false
-        wire(t); tabs.append(t); active = tabs.count - 1
-        showActive(); refreshSidebar()
-        if !assistantOpen { setAssistant(true) }   // dock the chat so the user sees results as they come in
-        assistant.setStatus("Searching the web…")
-        if let u = URL(string: searchURL(for: query)) { t.webView.load(URLRequest(url: u)) }
-        await waitForLoad(t)
-        // Spectra (our default engine) and other JS search engines paint the page
-        // SHELL first — nav, header, "researching…" chrome — and only stream the
-        // actual results in a beat later. So both "page loaded" and a one-shot
-        // >400-char scrape can fire while the results area is still empty, which is
-        // why Aero was scraping before anything real had rendered.
-        //
-        // Instead of trusting a single read, poll until the page text STOPS GROWING
-        // (results have streamed in and settled), with a minimum floor so a slow
-        // engine is never scraped early and a hard cap so we never hang. This is
-        // engine-agnostic: every web search waits the same way.
-        var text = await readText(of: t)
-        var lastLen = text.count
-        var stableHits = 0
-        var sawGrowth = false
-        let start = Date()
-        let minWait = 2.5          // never scrape sooner than this — Spectra is slow
-        let hardDeadline = 14.0    // …but never hang forever
-        while Date().timeIntervalSince(start) < hardDeadline {
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            let fresh = await readText(of: t)
-            if fresh.count > text.count { text = fresh }
-            let grew = fresh.count > lastLen + 40   // meaningful new content arrived
-            if grew { sawGrowth = true }
-            lastLen = fresh.count
-            stableHits = grew ? 0 : (stableHits + 1)
-            let elapsed = Date().timeIntervalSince(start)
-            if elapsed < minWait { continue }
-            // Substantial content that hasn't grown for ~2 polls (~1.2s) → settled.
-            if text.count > 500 && stableHits >= 2 {
-                // If we actually watched results stream in, go. If the page never
-                // grew, it may just be slow to start rendering — give it longer.
-                if sawGrowth || elapsed >= 4.5 { break }
-            }
-        }
-        if text.isEmpty { text = await readText(of: t) }
-        // Capture the real result links so the Research summary always has sources —
-        // even when Aero synthesizes straight from the results page without opening each.
-        let engineHost = (URL(string: searchURL(for: query))?.host ?? "").lowercased()
-        for (title, link) in await searchResultLinks(of: t, engineHost: engineHost)
-        where !aiVisitedSources.contains(where: { $0.1 == link }) {
-            aiVisitedSources.append((title, link))
-        }
-        assistant.setStatus("Thinking…")
-        return "Web search results for \"\(query)\":\n\n" + text
-    }
-
-    /// Pull the actual outbound result links from a search results page so they can
-    /// be listed as sources on the Research summary. Engine-agnostic heuristic:
-    /// external links with real title text, minus the engine's own chrome.
-    @MainActor func searchResultLinks(of t: Tab, engineHost: String) async -> [(String, String)] {
-        let js = """
-        (function(){
-          var out = [], seen = {};
-          var eng = "ENGINE";
-          var bad = ["google.","bing.","duckduckgo.","gstatic","googleusercontent","schema.org","w3.org"];
-          var anchors = document.querySelectorAll('a[href]');
-          for (var i = 0; i < anchors.length; i++) {
-            var href = anchors[i].href || "";
-            if (href.slice(0,7) !== "http://" && href.slice(0,8) !== "https://") continue;
-            var uo; try { uo = new URL(href); } catch(e){ continue; }
-            var q = uo.searchParams.get('q') || uo.searchParams.get('url');
-            if (q && (q.slice(0,7) === "http://" || q.slice(0,8) === "https://")) { href = q; try { uo = new URL(href); } catch(e){} }
-            var host = (uo.hostname || "").toLowerCase();
-            if (!host) continue;
-            if (eng && host.indexOf(eng) !== -1) continue;
-            var skip = false;
-            for (var b = 0; b < bad.length; b++) { if (host.indexOf(bad[b]) !== -1) { skip = true; break; } }
-            if (skip) continue;
-            if (seen[href]) continue;
-            var title = (anchors[i].innerText || anchors[i].textContent || "").replace(/\\s+/g, " ").trim();
-            if (title.length < 15) continue;
-            seen[href] = 1;
-            out.push([title.slice(0,90), href]);
-            if (out.length >= 8) break;
-          }
-          return JSON.stringify(out);
-        })()
-        """.replacingOccurrences(of: "ENGINE", with: engineHost)
-        return await withCheckedContinuation { cont in
-            t.webView.evaluateJavaScript(js) { result, _ in
-                guard let s = result as? String, let data = s.data(using: .utf8),
-                      let arr = try? JSONSerialization.jsonObject(with: data) as? [[String]] else {
-                    cont.resume(returning: []); return
-                }
-                cont.resume(returning: arr.compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil })
-            }
-        }
-    }
-
-    // MARK: Research mode tools (driven by Research.swift)
-
-    /// Fresh research run: sources list only what it actually reads (not the tab
-    /// the user happened to be on), and it browses in its own visible tab.
-    @MainActor func aiResearchBegin() async {
-        aiVisitedSources.removeAll()
-        aiResearchTab = nil
-    }
-
-    @MainActor func aiResearchStatus(_ status: String) async {
-        assistant.setStatus(status)
-    }
-
-    // MARK: Vision (screenshot + on-device OCR — text only, no image tokens)
-
-    /// Snapshot what `t` is rendering and OCR it on a background queue.
-    @MainActor func screenLines(_ t: Tab) async -> [String] {
-        let img: NSImage? = await withCheckedContinuation { c in
-            // Video-backed WebKit views can leave snapshot callbacks pending.
-            // Resolve once, including when a late callback arrives after timeout.
-            var resolved = false
-            let finish: (NSImage?) -> Void = { image in
-                guard !resolved else { return }
-                resolved = true
-                c.resume(returning: image)
-            }
-            t.webView.takeSnapshot(with: nil) { i, _ in finish(i) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { finish(nil) }
-        }
-        guard let img else { return [] }
-        var rect = NSRect(origin: .zero, size: img.size)
-        guard let cg = img.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return [] }
-        return await withCheckedContinuation { c in
-            var resolved = false
-            let finish: ([String]) -> Void = { lines in
-                guard !resolved else { return }; resolved = true
-                c.resume(returning: lines)
-            }
-            DispatchQueue.global(qos: .userInitiated).async {
-                let lines = VisionOCR.readScreen(cg)
-                DispatchQueue.main.async { finish(lines) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { finish([]) }
-        }
-    }
-
-    /// OCR up to `screens` viewports of `t`, scrolling between them, then put the
-    /// scroll position back. Repeated lines (sticky headers) are dropped.
-    @MainActor func screenRead(_ t: Tab, screens: Int) async -> String {
-        let startY = await withCheckedContinuation { (c: CheckedContinuation<Double, Never>) in
-            t.webView.evaluateJavaScript("window.scrollY") { r, _ in c.resume(returning: (r as? Double) ?? 0) }
-        }
-        var seen = Set<String>(), out: [String] = []
-        for i in 0..<max(1, screens) {
-            if i > 0 {
-                let moved = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-                    t.webView.evaluateJavaScript("(function(){var y=window.scrollY;window.scrollBy(0,Math.round(innerHeight*0.85));return window.scrollY!==y;})()") { r, _ in
-                        c.resume(returning: (r as? Bool) ?? false)
-                    }
-                }
-                if !moved { break }
-                try? await Task.sleep(nanoseconds: 450_000_000)   // let lazy content paint
-                out.append("— scrolled —")
-            }
-            for l in await screenLines(t) {
-                let key = String(l.drop(while: { $0 != "]" }))
-                if seen.insert(key).inserted { out.append(l) }
-            }
-        }
-        if screens > 1 { t.webView.evaluateJavaScript("window.scrollTo(0,\(startY))", completionHandler: nil) }
-        return out.joined(separator: "\n")
-    }
-
-    /// LOOK: what's visibly on the user's current page, via screenshot OCR.
-    @MainActor func aiLookAtPage() async -> String {
-        guard let t = current, !t.isNewTab, !t.isChatTab else {
-            return "There's no web page on screen to look at (the user is on a new tab or the full-window chat)."
-        }
-        assistant.setStatus("Looking at the page…")
-        let seen = await screenRead(t, screens: 1)
-        assistant.setStatus("Thinking…")
-        let url = t.webView.url?.absoluteString ?? ""
-        return seen.isEmpty
-            ? "Looked at \(url) but no readable text is visible on screen (it may be an image, video or blank area)."
-            : "What's visibly on screen at \(url) (screenshot read with OCR, top to bottom; [position] = where it sits):\n\(seen)"
-    }
-
-    /// Research fallback: the page's DOM had no usable text (canvas, image-only,
-    /// scanned PDF, locked-down site) — read it off the screen instead.
-    @MainActor func aiResearchLook() async -> ResearchPage? {
-        guard let t = aiResearchTab else { return nil }
-        assistant.setStatus("Reading \(hostOf(t.webView.url)) visually…")
-        let text = await screenRead(t, screens: 4)
-        guard !text.isEmpty else { return nil }
-        return ResearchPage(title: t.webView.title?.isEmpty == false ? t.webView.title! : hostOf(t.webView.url),
-                            url: t.webView.url?.absoluteString ?? "",
-                            text: "(Read visually from screenshots via OCR — spelling may be imperfect.)\n" + text,
-                            links: [])
-    }
-
-    @MainActor func aiResearchKeepSource(title: String, url: String) async {
-        if !aiVisitedSources.contains(where: { $0.1 == url }) { aiVisitedSources.append((title, url)) }
-    }
-
-    /// The tab research browses in, recreated if the user closed it mid-run.
-    @MainActor private func researchTab() -> Tab {
-        if let t = aiResearchTab, let i = tabs.firstIndex(where: { $0 === t }) {
-            if active != i { active = i; showActive(); refreshSidebar() }
-            return t
-        }
-        let t = Tab(); t.isNewTab = false; t.title = "Researching…"
-        wire(t); tabs.append(t); active = tabs.count - 1
-        aiResearchTab = t
-        showActive(); refreshSidebar()
-        if !assistantOpen { setAssistant(true) }   // keep the chat docked beside it
-        return t
-    }
-
-    /// Load `url` in the research tab and wait until its text stops growing, so
-    /// JS-rendered pages (search engines, SPAs) aren't scraped half-painted.
-    @MainActor private func researchLoad(_ url: URL, minWait: Double, maxWait: Double) async -> Tab {
-        let t = researchTab()
-        t.webView.load(URLRequest(url: url))
-        await waitForLoad(t)
-        let start = Date()
-        var last = -1, stable = 0
-        while Date().timeIntervalSince(start) < maxWait {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            let len = await withCheckedContinuation { (c: CheckedContinuation<Int, Never>) in
-                t.webView.evaluateJavaScript("(document.body ? document.body.innerText.length : 0)") { r, _ in
-                    c.resume(returning: (r as? Int) ?? 0)
-                }
-            }
-            stable = (len > 0 && abs(len - last) < 40) ? stable + 1 : 0
-            last = len
-            if Date().timeIntervalSince(start) >= minWait && stable >= 2 { break }
-        }
-        syncChrome(); refreshSidebar()
-        return t
-    }
-
-    @MainActor func aiResearchSearch(_ query: String) async -> [ResearchLink] {
-        var results: [ResearchLink] = []
-        if let u = URL(string: searchURL(for: query)) {
-            let t = await researchLoad(u, minWait: 2.5, maxWait: 14)
-            let engine = (u.host ?? "").lowercased()
-            // Spectra streams its results in a beat after the page (and its "Quick
-            // answer" box) settle, so page-text stability alone can fire early.
-            // Keep polling until the result links themselves stop arriving.
-            results = await researchResultLinks(of: t, engineHost: engine)
-            let start = Date()
-            var stable = 0
-            while Date().timeIntervalSince(start) < 15 && stable < 3 && !(results.count >= 8 && stable >= 1) {
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                let fresh = await researchResultLinks(of: t, engineHost: engine)
-                stable = fresh.count > results.count ? 0 : stable + 1
-                if fresh.count >= results.count { results = fresh }
-            }
-        }
-        // Our default engine can come back thin; top up from DuckDuckGo's plain
-        // HTML results so research always has real pages to choose from.
-        if results.count < 4,
-           let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-           let u = URL(string: "https://html.duckduckgo.com/html/?q=\(q)") {
-            let t = await researchLoad(u, minWait: 1, maxWait: 8)
-            for r in await researchResultLinks(of: t, engineHost: "duckduckgo.com")
-            where !results.contains(where: { Research.normalize($0.url) == Research.normalize(r.url) }) {
-                results.append(r)
-            }
-        }
-        return results
-    }
-
-    /// Outbound result links with their snippet text, engine chrome excluded.
-    @MainActor private func researchResultLinks(of t: Tab, engineHost: String) async -> [ResearchLink] {
-        let js = """
-        (function(eng){
-          var out = [], seen = {};
-          var bad = ["google.","bing.","duckduckgo.","gstatic","googleusercontent","schema.org","w3.org"];
-          var anchors = document.querySelectorAll('a[href]');
-          for (var i = 0; i < anchors.length && out.length < 15; i++) {
-            var a = anchors[i], href = a.href || "";
-            var uo; try { uo = new URL(href); } catch(e) { continue; }
-            var fwd = uo.searchParams.get('uddg') || uo.searchParams.get('q') || uo.searchParams.get('url');
-            if (fwd && /^https?:\\/\\//.test(fwd)) { href = fwd; try { uo = new URL(href); } catch(e) { continue; } }
-            if (!/^https?:$/.test(uo.protocol)) continue;
-            var host = (uo.hostname || "").toLowerCase();
-            if (!host || (eng && host.indexOf(eng) !== -1)) continue;
-            if (bad.some(function(b){ return host.indexOf(b) !== -1; })) continue;
-            href = href.split('#')[0];
-            if (seen[href]) continue;
-            var title = (a.innerText || a.textContent || "").replace(/\\s+/g, " ").trim();
-            if (title.length < 15) continue;
-            seen[href] = 1;
-            var box = a.closest('li, article, [class*="result"], [class*="Result"]') || a.parentElement;
-            var snip = box ? (box.innerText || "").replace(/\\s+/g, " ").trim() : "";
-            if (snip.indexOf(title) === 0) snip = snip.slice(title.length).trim();
-            out.push([title.slice(0, 120), href, snip.slice(0, 240)]);
-          }
-          return JSON.stringify(out);
-        })(\(jsString(engineHost)))
-        """
-        return await withCheckedContinuation { cont in
-            t.webView.evaluateJavaScript(js) { result, _ in
-                guard let s = result as? String, let d = s.data(using: .utf8),
-                      let arr = try? JSONSerialization.jsonObject(with: d) as? [[String]] else {
-                    cont.resume(returning: []); return
-                }
-                cont.resume(returning: arr.compactMap { $0.count == 3 ? ResearchLink(title: $0[0], url: $0[1], snippet: $0[2]) : nil })
-            }
-        }
-    }
-
-    /// Open a source in the research tab and pull its MAIN content: the article
-    /// body with nav, headers, footers, sidebars and reference lists stripped, and
-    /// table rows kept one per line (discographies, stats, specs live in tables).
-    /// Huge pages are cut down to the lines that mention the question's terms.
-    @MainActor func aiResearchRead(_ url: String, focus: [String]) async -> ResearchPage? {
-        var s = url.trimmingCharacters(in: .whitespaces)
-        if !s.contains("://") { s = "https://" + s }
-        guard let u0 = URL(string: s), u0.host != nil else { return nil }
-        let t = await researchLoad(httpsUpgraded(u0), minWait: 1.2, maxWait: 8)
-        return await mainContent(of: t, focus: focus, fallbackURL: url)
-    }
-
-    /// Main content of the page the user is on (for /summarize, /factcheck and
-    /// "research this page") — the article, not the nav, unlike the per-message
-    /// context snippet.
-    @MainActor func aiReadCurrentMain() async -> ResearchPage? {
-        guard let t = current, !t.isNewTab, !t.isChatTab,
-              ["http", "https"].contains(t.webView.url?.scheme?.lowercased() ?? "") else { return nil }
-        return await mainContent(of: t, focus: [], fallbackURL: t.webView.url?.absoluteString ?? "")
-    }
-
-    @MainActor func mainContent(of t: Tab, focus: [String], fallbackURL url: String) async -> ResearchPage? {
-        let js = #"""
-        (function(focus){
-          var root = document.querySelector('#mw-content-text') || document.querySelector('article') ||
-                     document.querySelector('main, [role="main"]') || document.body;
-          if (!root) return null;
-          if (root !== document.body && (root.innerText || '').length < 800) root = document.body;
-          var c = root.cloneNode(true);
-          var junk = 'script,style,noscript,svg,canvas,iframe,video,audio,nav,footer,aside,form,button,' +
-            '[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[aria-hidden="true"],' +
-            '.navbox,.vertical-navbox,.mw-editsection,.reference,.reflist,.mw-references-wrap,.catlinks,' +
-            '.infobox-navbar,.sidebar,.cookie-banner,.newsletter,.related-posts,.share,.social-share';
-          c.querySelectorAll(junk).forEach(function(e){ e.remove(); });
-          if (root === document.body) c.querySelectorAll('header').forEach(function(e){ e.remove(); });
-          var links = [], seen = {};
-          c.querySelectorAll('a[href]').forEach(function(a){
-            var raw = a.getAttribute('href') || '';
-            if (!raw || raw.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(raw)) return;
-            var abs; try { abs = new URL(raw, location.href).href.split('#')[0]; } catch(e) { return; }
-            if (!/^https?:/.test(abs) || abs === location.href.split('#')[0] || seen[abs]) return;
-            var text = (a.textContent || '').replace(/\s+/g, ' ').trim();
-            if (text.length < 3) return;
-            seen[abs] = 1;
-            var hay = (text + ' ' + abs).toLowerCase(), score = 0;
-            focus.forEach(function(f){ if (hay.indexOf(f) !== -1) score++; });
-            links.push({t: text.slice(0, 100), u: abs, s: score});
-          });
-          links.sort(function(a, b){ return b.s - a.s; });
-          c.querySelectorAll('li').forEach(function(e){ e.insertBefore(document.createTextNode('• '), e.firstChild); });
-          c.querySelectorAll('td,th').forEach(function(e){ e.appendChild(document.createTextNode(' | ')); });
-          c.querySelectorAll('p,div,section,li,h1,h2,h3,h4,h5,h6,tr,dd,dt,blockquote,pre,br,table,ul,ol,figcaption,caption')
-            .forEach(function(e){ e.appendChild(document.createTextNode('\n')); });
-          c.querySelectorAll('h1,h2,h3,h4').forEach(function(e){ e.insertBefore(document.createTextNode('\n## '), e.firstChild); });
-          var lines = (c.textContent || '').split('\n').map(function(l){
-            return l.replace(/[ \t ]+/g, ' ').replace(/(\s*\|\s*)+$/, '').trim();
-          }).filter(function(l){ return l.length > 1 && l !== '##' && l !== '•'; });
-          var out = [];
-          lines.forEach(function(l){ if (out[out.length - 1] !== l) out.push(l); });
-          return JSON.stringify({ title: document.title || '', url: location.href, lines: out,
-                                  links: links.slice(0, 60).map(function(l){ return [l.t, l.u]; }) });
-        })
-        """# + "(\(jsArray(focus)))"
-        let raw: String? = await withCheckedContinuation { cont in
-            t.webView.evaluateJavaScript(js) { r, _ in cont.resume(returning: r as? String) }
-        }
-        guard let raw, let d = raw.data(using: .utf8),
-              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
-        let lines = o["lines"] as? [String] ?? []
-        let title = (o["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? hostOf(t.webView.url)
-        let finalURL = o["url"] as? String ?? url
-        let links = (o["links"] as? [[String]] ?? []).compactMap { $0.count == 2 ? ResearchLink(title: $0[0], url: $0[1], snippet: "") : nil }
-        return ResearchPage(title: title, url: finalURL, text: Self.researchSlice(lines, focus: focus), links: links)
-    }
-
-    /// Whole page if it fits; otherwise the intro plus every line (with a little
-    /// surrounding context) that mentions a focus term, in page order.
-    static func researchSlice(_ lines: [String], focus: [String], limit: Int = Research.pageChars) -> String {
-        let all = lines.joined(separator: "\n")
-        if all.count <= limit { return all }
-        // No question terms (e.g. /summarize): read from the top, as far as fits.
-        // Keeping only the intro lines here used to hand over just the infobox.
-        if focus.isEmpty { return String(all.prefix(limit)) + "\n…" }
-        var keep = Set(0..<min(lines.count, 30))
-        if !focus.isEmpty {
-            for (i, l) in lines.enumerated() {
-                let low = l.lowercased()
-                if focus.contains(where: { low.contains($0) }) || l.hasPrefix("## ") {
-                    for j in max(0, i - 2)...min(lines.count - 1, i + 8) { keep.insert(j) }   // table rowspans: rows under a match often omit the name
-                }
-            }
-        }
-        var out = "", prev = -1
-        for i in keep.sorted() {
-            let piece = (prev >= 0 && i != prev + 1 ? "…\n" : "") + lines[i] + "\n"
-            if out.count + piece.count > limit { break }
-            out += piece; prev = i
-        }
-        return out
-    }
-
-    private func jsString(_ s: String) -> String {
-        let d = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
-        let arr = String(data: d, encoding: .utf8) ?? "[\"\"]"
-        return String(arr.dropFirst().dropLast())
-    }
-
-    private func jsArray(_ a: [String]) -> String {
-        let d = (try? JSONSerialization.data(withJSONObject: a)) ?? Data("[]".utf8)
-        return String(data: d, encoding: .utf8) ?? "[]"
-    }
-
-    @MainActor func aiClick(_ target: String) async -> String {
-        guard let t = current, !t.isNewTab else { return "No web page open to click on." }
-        let escapedTarget = target.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-        let js = """
-        (function() {
-            var target = '\(escapedTarget)'.trim().toLowerCase();
-            
-            function clickElement(el) {
-                var rect = el.getBoundingClientRect();
-                var opts = { bubbles: true, cancelable: true, view: window,
-                             clientX: rect.left + Math.max(1, rect.width / 2),
-                             clientY: rect.top + Math.max(1, rect.height / 2) };
-                el.focus();
-                el.dispatchEvent(new MouseEvent('mouseover', opts));
-                el.dispatchEvent(new MouseEvent('mousedown', opts));
-                el.dispatchEvent(new MouseEvent('mouseup', opts));
-                el.dispatchEvent(new MouseEvent('click', opts));
-                if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
-                    el.checked = !el.checked;
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-                return true;
-            }
-
-            // 1. Try numeric ID matching
-            var id = target.replace(/[\\[\\]]/g, '').trim();
-            if (/^\\d+$/.test(id)) {
-                var el = document.querySelector('[data-breeze-id="' + id + '"]');
-                if (el) {
-                    clickElement(el);
-                    return "Clicked element [" + id + "]";
-                }
-            }
-            
-            // 2. Try selector if it looks like one
-            try {
-                var el = document.querySelector(target);
-                if (el) { clickElement(el); return "Clicked element matching selector '" + target + "'"; }
-            } catch(e) {}
-            
-            // 3. Try finding by text content in clickable elements
-            var candidates = Array.from(document.querySelectorAll('a, button, input, [role="button"], textarea, div, span, p'));
-            for (var el of candidates) {
-                var txt = (el.innerText || el.value || el.placeholder || "").trim().toLowerCase();
-                if (txt === target || txt.includes(target)) {
-                    clickElement(el);
-                    return "Clicked element containing text '" + target + "'";
-                }
-            }
-            return "Could not find any element matching '" + target + "' to click.";
-        })()
-        """
-        assistant.setStatus("Clicking \(target)…")
-        let clickResult: String = await withCheckedContinuation { cont in
-            t.webView.evaluateJavaScript(js) { result, _ in
-                let s = (result as? String) ?? "Failed to execute click."
-                cont.resume(returning: s)
-            }
-        }
-        
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        let updatedPage = await readText(of: t)
-        assistant.setStatus("Thinking…")
-        return "\(clickResult)\n\nUpdated Page State:\n\(updatedPage)"
-    }
-
-    @MainActor func aiType(_ target: String, text: String) async -> String {
-        guard let t = current, !t.isNewTab else { return "No web page open to type in." }
-        let escapedTarget = target.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-        let escapedText = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-        let js = """
-        (function() {
-            var target = '\(escapedTarget)'.trim().toLowerCase();
-            var val = '\(escapedText)';
-            
-            function fire(el, name, extra) {
-                var event;
-                try {
-                    if (name === 'beforeinput' || name === 'input') {
-                        event = new InputEvent(name, Object.assign({ bubbles: true, cancelable: true, inputType: 'insertText', data: val }, extra || {}));
-                    } else {
-                        event = new Event(name, { bubbles: true, cancelable: true });
-                    }
-                } catch (e) {
-                    event = new Event(name, { bubbles: true, cancelable: true });
-                }
-                el.dispatchEvent(event);
-            }
-
-            function nativeSet(el, v) {
-                var proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype :
-                            el instanceof HTMLInputElement ? HTMLInputElement.prototype : null;
-                var desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
-                if (desc && desc.set) desc.set.call(el, v);
-                else el.value = v;
-            }
-
-            function selectAllEditable(el) {
-                var range = document.createRange();
-                range.selectNodeContents(el);
-                var sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(range);
-            }
-
-            function closestWritable(el) {
-                while (el && el !== document.documentElement) {
-                    var tag = (el.tagName || '').toLowerCase();
-                    var role = (el.getAttribute && (el.getAttribute('role') || '').toLowerCase()) || '';
-                    if (tag === 'textarea') return el;
-                    if (tag === 'input') {
-                        var type = (el.getAttribute('type') || 'text').toLowerCase();
-                        if (!/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i.test(type)) return el;
-                    }
-                    if (el.isContentEditable || role === 'textbox') return el;
-                    el = el.parentElement;
-                }
-                return null;
-            }
-
-            function setValue(el, v) {
-                el = closestWritable(el) || el;
-                el.focus();
-                var tag = (el.tagName || '').toLowerCase();
-                var role = (el.getAttribute && (el.getAttribute('role') || '').toLowerCase()) || '';
-                if (tag === 'input' || tag === 'textarea') {
-                    nativeSet(el, v);
-                    if (typeof el.setSelectionRange === 'function') el.setSelectionRange(v.length, v.length);
-                    fire(el, 'beforeinput');
-                    fire(el, 'input');
-                    fire(el, 'change');
-                } else if (el.isContentEditable || role === 'textbox') {
-                    selectAllEditable(el);
-                    fire(el, 'beforeinput');
-                    var usedExec = false;
-                    try { usedExec = document.execCommand('insertText', false, v); } catch (e) {}
-                    if (!usedExec) {
-                        el.textContent = v;
-                    }
-                    fire(el, 'input');
-                    fire(el, 'change');
-                    el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Unidentified' }));
-                } else {
-                    el.textContent = v;
-                    fire(el, 'input');
-                    fire(el, 'change');
-                }
-                return true;
-            }
-
-            // 1. Try numeric ID matching first
-            var id = target.replace(/[\\[\\]]/g, '').trim();
-            if (/^\\d+$/.test(id)) {
-                var el = document.querySelector('[data-breeze-id="' + id + '"]');
-                if (el) {
-                    setValue(el, val);
-                    return "Typed into element [" + id + "]";
-                }
-            }
-
-            // 2. Try selector first
-            try {
-                var el = document.querySelector(target);
-                if (el && setValue(el, val)) { return "Typed into element matching selector '" + target + "'"; }
-            } catch(e) {}
-            
-            // 3. Try finding input/textarea/editable by placeholder, label, value, or text
-            var inputs = Array.from(document.querySelectorAll('input, textarea, [contenteditable], [role="textbox"], [aria-label], [data-placeholder], div, span'));
-            for (var el of inputs) {
-                var pl = (el.placeholder || "").trim().toLowerCase();
-                var aria = (el.getAttribute('aria-label') || "").trim().toLowerCase();
-                var title = (el.getAttribute('title') || "").trim().toLowerCase();
-                var dataPl = (el.getAttribute('data-placeholder') || "").trim().toLowerCase();
-                var name = (el.getAttribute('name') || "").trim().toLowerCase();
-                var valTxt = (el.value || "").trim().toLowerCase();
-                var inner = (el.innerText || "").trim().toLowerCase();
-                var label = "";
-                if (el.id) {
-                    var lblEl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-                    if (lblEl) label = lblEl.innerText.trim().toLowerCase();
-                }
-                
-                if (pl.includes(target) || aria.includes(target) || title.includes(target) || dataPl.includes(target) || name.includes(target) || valTxt.includes(target) || inner.includes(target) || label.includes(target)) {
-                    if (setValue(el, val)) {
-                        return "Typed into element matching '" + target + "'";
-                    }
-                }
-            }
-            return "Could not find any input field matching '" + target + "' to type in.";
-        })()
-        """
-        assistant.setStatus("Typing…")
-        let typeResult: String = await withCheckedContinuation { cont in
-            t.webView.evaluateJavaScript(js) { result, _ in
-                let s = (result as? String) ?? "Failed to execute type."
-                cont.resume(returning: s)
-            }
-        }
-        
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        let updatedPage = await readText(of: t)
-        assistant.setStatus("Thinking…")
-        return "\(typeResult)\n\nUpdated Page State:\n\(updatedPage)"
-    }
-
-    @MainActor func aiSetReminder(_ text: String, minutes: Int) async -> String {
         let center = UNUserNotificationCenter.current()
-        let secs = max(1, Double(minutes) * 60)
-        do {
-            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                return "I couldn't set the reminder — notifications are off for Breeze."
-            }
-
-            let id = UUID().uuidString
-            let fireAt = Date().timeIntervalSince1970 * 1000 + (secs * 1000)
-            let content = UNMutableNotificationContent()
-            content.title = "Breeze reminder"
-            content.body = text
-            content.sound = BreezeSounds.shared.notificationSound()
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: secs, repeats: false)
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-
-            var reminders = Store.shared.settings["reminders"] as? [[String: Any]] ?? []
-            reminders.append(["id": id, "label": text, "fireAt": fireAt])
-            Store.shared.settings["reminders"] = reminders
-            Store.shared.saveSettings()
-            broadcastToInternalPages()
-            updateRemindersSidebar()
-            return "Reminder set: \"\(text)\" in \(minutes) minute\(minutes == 1 ? "" : "s")."
-        } catch {
-            return "I couldn't set the reminder: \(error.localizedDescription)"
+        guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+            throw NSError(domain: "BreezeReminder", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Allow Breeze notifications in System Settings to set a reminder."
+            ])
         }
+        let id = UUID().uuidString
+        let seconds = Double(minutes) * 60
+        let content = UNMutableNotificationContent()
+        content.title = "Breeze reminder"
+        content.body = text
+        content.sound = BreezeSounds.shared.notificationSound()
+        try await center.add(UNNotificationRequest(identifier: id, content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
+        var reminders = Store.shared.settings["reminders"] as? [[String: Any]] ?? []
+        reminders.append(["id": id, "label": text, "fireAt": Date().addingTimeInterval(seconds).timeIntervalSince1970 * 1000])
+        Store.shared.settings["reminders"] = reminders
+        Store.shared.saveSettings()
+        broadcastToInternalPages()
+        updateRemindersSidebar()
     }
 
     func deleteReminderById(_ id: String) {
@@ -6870,7 +4591,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             menu.addTargetedItem("Copy", #selector(copyContextSelection), self)
             let short = selection.count > 32 ? String(selection.prefix(32)) + "..." : selection
             menu.addTargetedItem("Search for \"\(short)\"", #selector(searchContextSelection), self)
-            menu.addTargetedItem("Ask Aero About Selection", #selector(askNavAboutContextSelection), self)
             menu.addItem(.separator())
         } else if editable {
             menu.addTargetedItem("Cut", #selector(cutContextEditable), self)
@@ -7186,12 +4906,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         openTab(url: searchURL(for: contextSelectedText))
     }
 
-    @objc func askNavAboutContextSelection() {
-        guard !contextSelectedText.isEmpty else { return }
-        setAssistant(true)
-        sendToAI("Explain this selection:\n\n\(contextSelectedText)")
-    }
-
     @objc func cutContextEditable() { current?.webView.evaluateJavaScript("document.execCommand('cut')") }
     @objc func copyContextEditable() { current?.webView.evaluateJavaScript("document.execCommand('copy')") }
     @objc func selectAllContextEditable() { current?.webView.evaluateJavaScript("document.execCommand('selectAll')") }
@@ -7282,7 +4996,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         let forceOnboard = ProcessInfo.processInfo.environment["BREEZE_ONBOARD"] != nil
         Store.shared.settings["lastSeenVersion"] = current; Store.shared.saveSettings()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.explainAeroPrivacyIfNeeded() }
         // Fresh install (or a build that predates onboarding) → show the native
         // welcome flow instead of What's New. `BREEZE_ONBOARD=1` forces it for testing.
         if forceOnboard || !hasOnboarded {
@@ -7328,8 +5041,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         var settings = Store.shared.settings
         settings["rawAccent"] = Theme.defaultAccent
         settings["accent"] = Theme.defaultAccent
-        settings["aiCloudEnabled"] = llm.usingCloud
-        settings["aiKeyConnected"] = llm.ready
         let settingsJSON = Store.json(settings)
         let onText = onAccentTextHex()
         return """
@@ -7339,7 +5050,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if (window.__bzOnSettings) window.__bzOnSettings(window.__bzSettings);
         (function(){var s=document.getElementById('bz-accent-fix')||document.createElement('style');
           s.id='bz-accent-fix';
-          s.textContent='#settings-nav button.on,.seg button.on,.dz-btn:hover,#make-default,.tag,#aiCloudStatus{color:\(onText) !important;}';
+          s.textContent='#settings-nav button.on,.seg button.on,.dz-btn:hover,#make-default,.tag{color:\(onText) !important;}';
           if(!s.parentNode)document.head.appendChild(s);})();
         """
     }
@@ -7482,21 +5193,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
                url.scheme == "https" || url.scheme == "http" {
                 openTab(url: url)
             }
-        case "resetAIUsage":
-            Store.shared.resetAIUsage()
-            broadcastToInternalPages()
         case "getHistory":
             resolve(Store.json(Store.shared.history))
-        case "getAIImages":
-            let items = Store.shared.images.map { item -> [String: Any] in
-                var copy = item
-                if let path = item["path"] as? String,
-                   let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    copy["url"] = "data:image/png;base64,\(data.base64EncodedString())"
-                }
-                return copy
-            }
-            resolve(Store.json(items))
         case "clearHistory":
             Store.shared.history = []; Store.shared.saveHistory()
         case "deleteHistoryItem":
@@ -7527,6 +5225,24 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         case "getReminders":
             let rems = Store.shared.settings["reminders"] as? [[String: Any]] ?? []
             resolve(Store.json(rems))
+        case "addReminder":
+            guard !isPrivateWindow, !tabs.contains(where: { $0.webView === wv && $0.isPrivate }),
+                  wv?.url?.lastPathComponent == "settings.html",
+                  let label = args["label"] as? String, let minutes = args["minutes"] as? Int else {
+                resolve(Store.json(["ok": false, "error": "Open Settings in a normal Breeze window."]))
+                return
+            }
+            Task { @MainActor [weak self, weak wv] in
+                guard let self, let wv else { return }
+                let result: [String: Any]
+                do {
+                    try await self.addReminder(label: label, minutes: minutes)
+                    result = ["ok": true]
+                } catch {
+                    result = ["ok": false, "error": error.localizedDescription]
+                }
+                _ = try? await wv.evaluateJavaScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))")
+            }
         case "deleteReminder":
             if let id = args["id"] as? String {
                 deleteReminderById(id)
@@ -7535,39 +5251,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             resolve("[]")
         case "switchToTab":
             if let id = args["id"] as? String, let i = tabs.firstIndex(where: { $0.id.uuidString == id }) { select(i) }
-        case "getChats":
-            resolve(Store.json(Store.shared.chats.map { ["id": $0["id"] ?? 0, "title": $0["title"] ?? "Chat"] }))
-        case "openChat":
-            if let id = chatId(from: args["id"]) {
-                if !assistantOpen { setAssistant(true) }
-                assistant.openChat(id: id)
-            }
-        case "deleteChat":
-            if let id = chatId(from: args["id"]) { Store.shared.deleteChat(id: id) }
-        case "getSummaries":
-            resolve(Store.json(Store.shared.summaries))
-        case "openSummary":
-            if let file = args["file"] as? String {
-                let fileURL = Store.shared.supportDirectory
-                    .appendingPathComponent("Research Summaries", isDirectory: true)
-                    .appendingPathComponent(file)
-                if FileManager.default.fileExists(atPath: fileURL.path) {
-                    let t = Tab(); t.isNewTab = false; t.isChatTab = false; t.title = "Summary"
-                    wire(t); tabs.append(t); active = tabs.count - 1
-                    showActive(); renderTabs()
-                    t.webView.loadFileURL(fileURL, allowingReadAccessTo: fileURL.deletingLastPathComponent())
-                }
-            }
-        case "deleteSummary":
-            if let id = chatId(from: args["id"]) { Store.shared.deleteSummary(id: id) }
-        case "downloadAIImage":
-            if let path = args["path"] as? String { downloadAIImage(path: path) }
-        case "askAI":
-            if let text = args["text"] as? String {
-                toggleAssistantFullscreen()
-                newChat()
-                sendToAI(text)
-            }
         case "finishOnboarding":
             // Replace the onboarding page with a fresh new tab.
             if let t = tabs.first(where: { $0.webView === wv }) {
@@ -7576,9 +5259,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             }
         case "openSettings":
             openInternal(.settings)
-        case "aiReady":
-            // Reflects the cached flag, not secret storage, so this never prompts.
-            resolve(llm.ready ? "true" : "false")
         case "clearBrowsingData":
             clearBrowsingData(options: args); resolve("{}")
         case "resetBrowser":
@@ -7625,21 +5305,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         return http == bid && https == bid
     }
 
-    /// Chat ids are JS numbers (a Double timestamp); accept Double/Int/String.
-    private func chatId(from v: Any?) -> Double? {
-        if let d = v as? Double { return d }
-        if let i = v as? Int { return Double(i) }
-        if let s = v as? String { return Double(s) }
-        return nil
-    }
-
     func applySettingsChange(changedKey: String? = nil) {
-        if !aeroEnabled {
-            assistant.onStop?()
-            if assistantOpen { setAssistant(false) }
-            if current?.isChatTab == true { openNewTab() }
-        }
-        breezeCorner.toolTip = aeroEnabled ? "Open Aero" : "Breeze Settings"
+        breezeCorner.toolTip = "Breeze Settings"
         applyThemeFromSettings()                  // posts Theme.didChange → chrome restyles
         if changedKey == nil || changedKey == "pinSize" {
             pinSize = PinSize(rawValue: Store.shared.string("pinSize")) ?? .large
@@ -7659,9 +5326,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
         broadcastToInternalPages()
         newTab.applyTheme()
-        if changedKey == nil || changedKey == "pluginCreatorTools" {
-            updateCreatorToolsAvailability()
-        }
         if changedKey == nil || changedKey == "newTabSuggestions" {
             newTab.reloadSuggestions()
         }
@@ -7681,19 +5345,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func searchURL(for query: String) -> String {
-        let e = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        switch Store.shared.string("searchEngine") {
-        case "spectra":    return "https://spectrasearch.info/search?q=\(e)"
-        case "duckduckgo": return "https://duckduckgo.com/?q=\(e)"
-        case "bing":       return "https://www.bing.com/search?q=\(e)"
-        case "brave":      return "https://search.brave.com/search?q=\(e)"
-        default:           return "https://spectrasearch.info/search?q=\(e)"
-        }
-    }
-
-    func googleSearchURL(for query: String) -> String {
-        let e = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        return "https://www.google.com/search?q=\(e)"
+        SearchProvider(savedValue: Store.shared.string("searchEngine")).searchURL(query: query).absoluteString
     }
 
     func currentHost() -> String? {
@@ -7716,7 +5368,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             && Store.shared.string("adblockMode") != "off"
         let host = currentHost()
         let onHere = !adblockDisabledForCurrentSite()
-        let internalPage = current?.isNewTab ?? true || current?.isChatTab ?? false
+        let internalPage = current?.isNewTab ?? true
         adblockModeBtn.isHidden = !globallyOn || host == nil || internalPage
         adblockModeBtn.symbol = onHere ? "shield.fill" : "shield.slash"
         adblockModeBtn.isOn = onHere
@@ -7787,13 +5439,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         address.needsDisplay = true
         // Tint within-window blur with the same accent wash used by the chrome
         // background, so hover-peek reads as chrome floating over the page.
-        // Same reason as the Aero wash: in dark mode this accent tint sat over the
+        // In dark mode this accent tint sat over the
         // neutral background and turned the sidebar teal. Neutral glass in dark.
         sidebarGlass.layer?.backgroundColor = p.bg.cgColor
         updateFindBarAppearance()
         adblockPill.layer?.backgroundColor = p.surface.cgColor
         adblockCount.textColor = p.textSoft
-        breezeCorner.image = aeroEnabled ? navLogo() : breezeLogo()
+        breezeCorner.image = breezeLogo()
         window.backgroundColor = p.bg
         root.needsDisplay = true
     }
@@ -7871,10 +5523,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
                 Store.shared.addHistory(url: u, title: (w.title?.isEmpty == false ? w.title! : u))
             }
         }
-        // wake any AI agentic-search waiter for this tab
-        if let tab = tabs.first(where: { $0.webView === w }), let c = aiNavWaiters.removeValue(forKey: tab.id) {
-            c.resume()
-        }
     }
     func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) {
         if current?.webView === w {
@@ -7893,9 +5541,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         showLoadFailureIfNeeded(for: w, error: error)
         if current?.webView === w { hideLoadBar(animated: false) }
         syncChrome()
-        if let tab = tabs.first(where: { $0.webView === w }), let c = aiNavWaiters.removeValue(forKey: tab.id) {
-            c.resume()
-        }
     }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError error: Error) {
         finishInitialPageLoading(w, navigation: n, animated: false)
@@ -7907,9 +5552,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         showLoadFailureIfNeeded(for: w, error: error)
         if current?.webView === w { hideLoadBar(animated: false) }
         syncChrome()
-        if let tab = tabs.first(where: { $0.webView === w }), let c = aiNavWaiters.removeValue(forKey: tab.id) {
-            c.resume()
-        }
     }
     private func isIgnorableNavigationFailure(_ error: Error) -> Bool {
         let ns = error as NSError
@@ -8135,17 +5777,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
 extension BrowserController: AddressSuggestionsDelegate {
     func didSelectSuggestion(_ url: String) {
-        // Task rows are encoded as "/slug" — pick one to drop "/slug " into the active
-        // field, ready for a prompt (or just Enter for page-based Tasks).
-        if url.hasPrefix("/"), let task = BreezeTask.match(String(url.dropFirst())) {
-            let text = "/\(task.slug) "
-            if let f = window.firstResponder as? NSTextView, let tf = f.delegate as? NSTextField {
-                tf.stringValue = text
-                f.selectedRange = NSRange(location: (text as NSString).length, length: 0)
-            }
-            suggestionsPopover.hide()
-            return
-        }
         navigate(url)
     }
     
@@ -8161,10 +5792,6 @@ extension BrowserController: AddressSuggestionsDelegate {
         guard let field = obj.object as? NSTextField, field === address else { return }
         if current?.isNewTab == true {
             window.makeFirstResponder(newTab.field)
-            return
-        }
-        if current?.isChatTab == true {
-            assistant.focusInput()
             return
         }
         // Edit at full opacity — drop the dimmed-slug styling while typing.
@@ -8187,20 +5814,6 @@ extension BrowserController: AddressSuggestionsDelegate {
         let q = field.stringValue.lowercased()
         if q.isEmpty {
             suggestionsPopover.hide()
-            return
-        }
-
-        // "/task" palette: while typing the slug (leading "/", no space yet), show the
-        // Task list right in the address / new-tab bar.
-        let raw = field.stringValue
-        if raw.hasPrefix("/") && !raw.contains(" ") {
-            let tasks = BreezeTask.suggestions(for: String(raw.dropFirst()))
-            let taskItems = tasks.map { SuggestionItem(title: $0.title, url: "/\($0.slug)", type: .task, subtitle: $0.subtitle) }
-            if taskItems.isEmpty { suggestionsPopover.hide() }
-            else {
-                let edge: NSRectEdge = field === newTab.field ? .maxY : .minY
-                suggestionsPopover.show(relativeTo: field, items: taskItems, preferredEdge: edge)
-            }
             return
         }
 
@@ -8275,7 +5888,7 @@ extension BrowserController: AddressSuggestionsDelegate {
                     return true
                 } else if isFieldSubmitCommand(commandSelector) {
                     if shiftSearch {
-                        submitField(control, textView: textView, forceGoogleSearch: true)
+                        submitField(control, textView: textView, forceWebSearch: true)
                         return true
                     }
                     if suggestionsPopover.triggerSelected() {
@@ -8288,27 +5901,27 @@ extension BrowserController: AddressSuggestionsDelegate {
                     return true
                 }
             } else if isFieldSubmitCommand(commandSelector) {
-                submitField(control, textView: textView, forceGoogleSearch: shiftSearch)
+                submitField(control, textView: textView, forceWebSearch: shiftSearch)
                 return true
             }
         }
         return false
     }
 
-    private func submitField(_ control: NSControl, textView: NSTextView, forceGoogleSearch: Bool = false) {
+    private func submitField(_ control: NSControl, textView: NSTextView, forceWebSearch: Bool = false) {
         guard let field = control as? NSTextField else { return }
         let text = textView.string
         let isCmd = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         suggestionsPopover.hide()
         if field === address {
-            queueAddressSubmission(text, isCmdEnter: isCmd, forceGoogleSearch: forceGoogleSearch)
+            queueAddressSubmission(text, isCmdEnter: isCmd, forceWebSearch: forceWebSearch)
             return
         }
         if field === newTab.field {
             field.stringValue = ""
             newTab.updateFieldHeight()
         }
-        if forceGoogleSearch {
+        if forceWebSearch {
             navigate(searchURL(for: text))
             return
         }
