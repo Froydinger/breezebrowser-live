@@ -227,6 +227,9 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.1', icon: 'key-round', title: 'Search shortcut keycaps', major: false, items: [
+        ['Shortcut keys at a glance', 'The New Tab page shows small Return and Shift + Return keycaps alongside your search engine names. Your shortcuts and search choices work the same as before.']
+      ] },
       { v: '6.5.0', icon: 'search-check', title: 'Two ways to search', major: true, items: [
         ['Choose two search engines', 'Press Return to visit an address or use your primary search. Press Shift + Return to use your secondary search. Your existing primary choice stays put.'],
         ['Try Google and ChatGPT', 'Use Google for everyday search and ChatGPT for answers, or choose different providers in Settings → Search. Gemini is in preview and may open without your query.'],
