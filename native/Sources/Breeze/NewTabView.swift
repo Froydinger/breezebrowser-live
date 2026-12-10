@@ -105,6 +105,38 @@ private func hue(of color: NSColor) -> CGFloat {
     return hsb(c.redComponent, c.greenComponent, c.blueComponent).0
 }
 
+private final class NewTabKeycap: NSView {
+    private let label: NSTextField
+
+    init(_ glyph: String) {
+        label = NSTextField(labelWithString: glyph)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        layer?.borderWidth = 1
+        setAccessibilityElement(false)
+        label.setAccessibilityElement(false)
+        label.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 21),
+            heightAnchor.constraint(equalToConstant: 18),
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -0.5)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func applyTheme(_ palette: Palette, textColor: NSColor) {
+        layer?.backgroundColor = palette.text.withAlphaComponent(palette.isDark ? 0.06 : 0.035).cgColor
+        layer?.borderColor = palette.text.withAlphaComponent(palette.isDark ? 0.20 : 0.15).cgColor
+        label.textColor = textColor
+    }
+}
+
 final class NewTabView: GradientBackgroundView {
     private let baseFieldHeight: CGFloat = 58
     private let maxFieldLines = 4
@@ -115,7 +147,16 @@ final class NewTabView: GradientBackgroundView {
     /// rather than an empty shelf.
     private let suggestions = NSStackView()
     var onOpenSuggestion: ((String) -> Void)?
-    private let searchHint = NSTextField(labelWithString: "Search")
+    private let searchShortcuts = NSStackView()
+    private let primaryHint = NSTextField(labelWithString: "")
+    private let secondaryHint = NSTextField(labelWithString: "")
+    private let shortcutSeparator = NSTextField(labelWithString: "·")
+    private let primaryReturn = NewTabKeycap("⏎")
+    private let secondaryShift = NewTabKeycap("⇧")
+    private let secondaryReturn = NewTabKeycap("⏎")
+    private let primaryKeys = NSStackView()
+    private let secondaryShortcut = NSStackView()
+    private var shortcutKeys: [NewTabKeycap] { [primaryReturn, secondaryShift, secondaryReturn] }
     let field = NSTextField()
     var onSubmit: ((String, Bool) -> Void)?
     private let searchIcon = NSImageView()
@@ -178,7 +219,7 @@ final class NewTabView: GradientBackgroundView {
             send.centerYAnchor.constraint(equalTo: fieldWrap.centerYAnchor),
             send.trailingAnchor.constraint(equalTo: fieldWrap.trailingAnchor, constant: -10)
         ])
-        searchHint.font = .systemFont(ofSize: 11.5, weight: .medium)
+        configureSearchShortcuts()
         let favoritesTitle = NSTextField(labelWithString: "Your favorites")
         favoritesTitle.font = .systemFont(ofSize: 11, weight: .medium)
         favoritesTitle.textColor = .secondaryLabelColor
@@ -192,7 +233,7 @@ final class NewTabView: GradientBackgroundView {
         // Everything lives in one column centred as a group. It used to be a chain
         // of constraints hanging off the clock's centre, so adding anything at the
         // bottom (the suggestion shelf) pushed the whole page visibly low.
-        let column = NSStackView(views: [logo, greeting, fieldWrap, searchHint, favoritesTitle, suggestions])
+        let column = NSStackView(views: [logo, greeting, fieldWrap, searchShortcuts, favoritesTitle, suggestions])
         column.orientation = .vertical
         column.alignment = .centerX
         column.spacing = 0
@@ -201,7 +242,7 @@ final class NewTabView: GradientBackgroundView {
         column.setCustomSpacing(22, after: logo)
         column.setCustomSpacing(28, after: greeting)
         column.setCustomSpacing(10, after: fieldWrap)
-        column.setCustomSpacing(28, after: searchHint)
+        column.setCustomSpacing(28, after: searchShortcuts)
         column.setCustomSpacing(14, after: favoritesTitle)
         addSubview(column)
         let widthC = fieldWrap.widthAnchor.constraint(equalToConstant: 620)
@@ -237,6 +278,31 @@ final class NewTabView: GradientBackgroundView {
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme),
                                                name: Theme.didChange, object: nil)
     }
+    private func configureSearchShortcuts() {
+        for label in [primaryHint, secondaryHint, shortcutSeparator] {
+            label.font = .systemFont(ofSize: 11.5, weight: .medium)
+            label.lineBreakMode = .byTruncatingTail
+        }
+        shortcutSeparator.setAccessibilityElement(false)
+        let shiftedKeys = NSStackView(views: [secondaryShift, secondaryReturn])
+        let primaryShortcut = NSStackView(views: [primaryKeys, primaryHint])
+        for stack in [primaryKeys, shiftedKeys, primaryShortcut, secondaryShortcut, searchShortcuts] {
+            stack.orientation = .horizontal
+            stack.alignment = .centerY
+            stack.detachesHiddenViews = true
+        }
+        shiftedKeys.spacing = 2
+        primaryShortcut.spacing = 5
+        secondaryShortcut.spacing = 5
+        searchShortcuts.spacing = 10
+        primaryKeys.addArrangedSubview(primaryReturn)
+        secondaryShortcut.addArrangedSubview(shiftedKeys)
+        secondaryShortcut.addArrangedSubview(secondaryHint)
+        searchShortcuts.addArrangedSubview(primaryShortcut)
+        searchShortcuts.addArrangedSubview(shortcutSeparator)
+        searchShortcuts.addArrangedSubview(secondaryShortcut)
+    }
+
     /// Rebuild the suggestion shelf. Called when the new tab appears, so it
     /// reflects history as of now without anything polling in the background.
     func reloadSuggestions() {
@@ -332,7 +398,8 @@ final class NewTabView: GradientBackgroundView {
         greeting.textColor = p.text
         fieldWrap.layer?.borderWidth = 1
         fieldWrap.layer?.borderColor = p.accent.withAlphaComponent(0.45).cgColor
-        searchHint.textColor = softColor
+        for label in [primaryHint, secondaryHint, shortcutSeparator] { label.textColor = softColor }
+        for key in shortcutKeys { key.applyTheme(p, textColor: softColor) }
         searchIcon.contentTintColor = softColor
         if !suggestions.arrangedSubviews.isEmpty { reloadSuggestions() }
         field.textColor = p.text
@@ -361,9 +428,19 @@ final class NewTabView: GradientBackgroundView {
         // Name the engine the keystroke will actually use, so ⇧⏎ is not a guess.
         let primary = Self.searchEngineName()
         if let secondary = SearchProvider.secondary(savedValue: Store.shared.string("secondarySearchEngine")) {
-            searchHint.stringValue = "Return: \(primary)  ·  ⇧Return: \(secondary.displayName)"
+            primaryHint.stringValue = primary
+            primaryHint.setAccessibilityLabel("Return: \(primary)")
+            secondaryHint.stringValue = secondary.displayName
+            secondaryHint.setAccessibilityLabel("Shift and Return: \(secondary.displayName)")
+            primaryKeys.isHidden = false
+            shortcutSeparator.isHidden = false
+            secondaryShortcut.isHidden = false
         } else {
-            searchHint.stringValue = "Search with \(primary)"
+            primaryHint.stringValue = "Search with \(primary)"
+            primaryHint.setAccessibilityLabel(primaryHint.stringValue)
+            primaryKeys.isHidden = true
+            shortcutSeparator.isHidden = true
+            secondaryShortcut.isHidden = true
         }
     }
 
