@@ -2,6 +2,8 @@ import Foundation
 
 enum SearchProvider: String, CaseIterable {
     case google, duckduckgo, bing, brave, chatgpt, gemini, googleAIMode = "google-ai-mode"
+    // Keep legacy `spectra` settings retired so this is a fresh opt-in.
+    case spectraSearch = "spectra-search"
 
     // Missing/unknown secondary values must not silently opt a user into a new provider.
     static func secondary(savedValue: String?) -> Self? {
@@ -29,6 +31,7 @@ enum SearchProvider: String, CaseIterable {
         case .chatgpt: "ChatGPT"
         case .gemini: "Gemini"
         case .googleAIMode: "Google AI Mode"
+        case .spectraSearch: "Spectra Search"
         }
     }
 
@@ -42,6 +45,7 @@ enum SearchProvider: String, CaseIterable {
         case .chatgpt: base = "https://chatgpt.com/"
         case .gemini: base = "https://gemini.google.com/app"
         case .googleAIMode: base = "https://www.google.com/search"
+        case .spectraSearch: base = "https://spectrasearch.info/search"
         }
         var url = URLComponents(string: base)!
         url.queryItems = [URLQueryItem(name: "q", value: query)]

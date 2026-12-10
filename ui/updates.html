@@ -227,6 +227,9 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.2', icon: 'search-check', title: 'Spectra Search is optional', major: false, items: [
+        ['Choose Spectra if you want', 'Choose Spectra Search for Return or Shift + Return under Settings → Search. Spectra opens as a website without a Spectra account. Google stays the default, and existing search choices stay as they are.']
+      ] },
       { v: '6.5.1', icon: 'key-round', title: 'Search shortcut keycaps', major: false, items: [
         ['Shortcut keys at a glance', 'The New Tab page shows small Return and Shift + Return keycaps alongside your search engine names. Your shortcuts and search choices work the same as before.']
       ] },

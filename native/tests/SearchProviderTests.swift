@@ -12,7 +12,12 @@ import Foundation
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
             precondition(items.first?.name == "q" && items.first?.value == query)
             precondition(url.absoluteString.contains("C%2B%2B"))
-            precondition(!url.absoluteString.contains("spectra"))
+            if provider == .spectraSearch {
+                precondition(url.scheme == "https" && url.host == "spectrasearch.info" && url.path == "/search")
+                precondition(items.count == 1)
+            } else {
+                precondition(url.host != "spectrasearch.info")
+            }
         }
         let chat = SearchProvider.chatgpt.searchURL(query: "weather")
         precondition(chat.absoluteString == "https://chatgpt.com/?q=weather&hints=search")
@@ -40,6 +45,10 @@ import Foundation
         precondition(d("weather", .gemini, .duckduckgo, true) == "https://duckduckgo.com/?q=weather")
         precondition(d("weather", .chatgpt, .bing, true) == "https://www.bing.com/search?q=weather")
         precondition(d("weather", .google, .googleAIMode, true) == "https://www.google.com/search?q=weather&udm=50")
+        precondition(d("weather", .spectraSearch, .google, false) == "https://spectrasearch.info/search?q=weather")
+        precondition(d("weather", .spectraSearch, .google, true) == "https://www.google.com/search?q=weather")
+        precondition(d("example.com", .spectraSearch, nil, false) == "https://example.com")
+        precondition(d("example.com", .google, .spectraSearch, true) == "https://spectrasearch.info/search?q=example.com")
         precondition(d("breeze://settings", .gemini, .bing, false) == "breeze://settings")
         precondition(d("  ", .google, .chatgpt, true) == nil)
         precondition(d("\t\n", .google, nil, false) == nil)
