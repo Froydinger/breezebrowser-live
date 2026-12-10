@@ -1,108 +1,29 @@
-# Breeze
+# Breeze for Mac
 
-Breeze is a native macOS browser for Apple Silicon Macs. It is built on Swift and includes Nav, a built-in Cloud AI assistant, native ad and tracker blocking, split screen browsing, encrypted local data, and zero tracking.
+Breeze is a free, lightweight Mac browser with no built-in AI and no usage telemetry. It uses Apple’s WebKit engine and runs on **Apple Silicon Macs with macOS 14 or later**. You don’t need a Breeze account to browse.
 
-The current shipped app is macOS only. Windows support was removed in v2.10.1.
+**No AI baked in. No telemetry. No phoning home for analytics.**
 
-## What ships today
+[Download Breeze 6.5.1 for Mac](https://github.com/Froydinger/breezebrowser-live/releases/download/v6.5.1/Breeze-6.5.1-arm64.dmg) · [All releases](https://github.com/Froydinger/breezebrowser-live/releases) · [Breeze website](https://breeze.froydinger.design/)
 
-- **Nav, built in** - powered by Breeze Cloud, we dont collect data or chats.
-- **Native ad and tracker blocking** - Ghostery's adblocker engine with EasyList and tracking filters runs in the network layer of every tab.
-- **Zero telemetry** - Breeze does not collect browsing history, usage profiles, or analytics.
-- **Encrypted local data** - history and saved passwords stay on device and are protected through the system keychain.
-- **Sidebar-first browsing** - Arc-style vertical tabs, pinned sites, tab groups, and a calmer browser layout.
-- **Split screen** - two pages side by side with a draggable divider.
-- **Sleeping tabs** - idle tabs can sleep to reduce memory usage.
-- **Reminders and notifications** - reminders are stored locally, re-armed on launch, and shown through Breeze's overlay notification system.
-- **Auto-updates** - packaged builds check GitHub Releases and update through `electron-updater`.
+## What you get
 
-## Requirements
+- Built-in ad and tracker blocking.
+- A sidebar with vertical tabs, tab groups, pinned sites, and bookmarks.
+- Split view, picture-in-picture, and light and dark appearances.
+- Google search by default, with a separate optional engine on Shift + Return. ChatGPT, Gemini, and Google AI Mode are optional web destinations, not built-in assistants. Third-party search results may include AI from the provider.
 
-- Apple Silicon Mac
-- macOS 11 or newer
-- Node 20+ for local development
+## What connects
 
-## Run locally
+Breeze for Mac doesn’t send its own crash reports. Apple’s system diagnostics are governed by your macOS settings.
 
-```bash
-npm install
-npm start
-```
+- Breeze checks GitHub for updates shortly after launch and every four hours while open.
+- Site icons may be fetched from DuckDuckGo or Google. Sites you visit and search providers receive ordinary web requests.
+- Breeze Cloud is optional. Choose which categories to sync; they start off, and your password vault stays local. Cloud copies aren’t end-to-end encrypted.
 
-For CDP debugging:
+[Read the Breeze privacy policy](https://breeze.froydinger.design/privacy.html).
 
-```bash
-npx electron . --remote-debugging-port=9222
-```
+## Other platforms and source
 
-## Build locally
-
-```bash
-npm run dist
-```
-
-The app builds with `electron-builder`. Current macOS targets are arm64 `.dmg` and `.zip`.
-
-## Release checklist
-
-1. Bump `version` in `package.json`.
-2. Add a new user-facing entry to `ui/updates.html` in the `RELEASES` array.
-3. Commit and push.
-4. Publish the macOS build:
-
-```bash
-export GH_TOKEN=$(gh auth token)
-npx electron-builder --mac --publish always
-```
-
-5. If the release is created as a draft, publish it so auto-update can see it:
-
-```bash
-gh release edit vX.Y.Z --repo Froydinger/breezebrowser-live --draft=false --latest
-```
-
-Installed copies update on launch, on the updater timer, or from **Breeze → Check for Updates…**.
-
-## Verify a release
-
-```bash
-gh release view vX.Y.Z --repo Froydinger/breezebrowser-live --json isDraft,assets \
-  --jq '{draft:.isDraft, files:[.assets[].name]}'
-```
-
-A working release should show `draft:false` and include `latest-mac.yml`, the macOS update zip, and the `.dmg`.
-
-## First launch note
-
-Current builds are self-signed with the local **Breeze Signing** certificate, not notarized with an Apple Developer ID. Users may need to right-click the app and choose **Open** the first time.
-
-Do not replace or regenerate the signing certificate casually. Existing auto-updates depend on future releases being signed with the same certificate.
-
-## Important implementation notes
-
-- `main.js` owns the main process, tabs, sessions, permissions, AI, updater, and app menu.
-- `preload.js` is the browser chrome bridge.
-- `page-preload.js` is injected into web pages.
-- `internal-preload.js` supports internal `file://` pages.
-- `overlay-preload.js` supports the notification overlay.
-- `ui/` contains the browser chrome, settings, password UI, updates page, and overlay UI.
-- AI web search is agentic. The model calls tools and the browser opens a real search tab.
-- Page reading happens only when the model asks for it.
-- Image generation has been removed.
-- Web Push does not work in Electron because Chromium ships without Google's GCM/FCM keys. Local notifications and Breeze reminders do work.
-
-## Shortcuts
-
-| Action | Shortcut |
-|---|---|
-| Toggle sidebar | `⌘S` / `Ctrl+S` |
-| New tab | `⌘T` |
-| Close tab | `⌘W` |
-| Focus address bar | `⌘L` |
-| Back / Forward | `⌘[` / `⌘]` |
-| Reload / Hard reload | `⌘R` / `⇧⌘R` |
-| Next / Previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
-| Jump to tab | `⌘1` to `⌘9` |
-| Toggle dark mode | `⇧⌘D` |
-| Zoom | `⌘+` / `⌘-` / `⌘0` |
-| DevTools for current page | `⌥⌘I` |
+- [Android](https://breeze.froydinger.design/mobile/) is a separate beta with a different feature set.
+- The Mac build uses Swift, AppKit, and WKWebView. See the [native Swift branch](https://github.com/Froydinger/breezebrowser-live/tree/native-swift-browser) for current source and build instructions. This default branch is not the current Mac build source.
