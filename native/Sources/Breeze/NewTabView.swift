@@ -359,7 +359,12 @@ final class NewTabView: GradientBackgroundView {
         greeting.stringValue = "What are we exploring?"
         greeting.isHidden = !Store.shared.bool("showGreeting")
         // Name the engine the keystroke will actually use, so ⇧⏎ is not a guess.
-        searchHint.stringValue = "Search with \(NewTabView.searchEngineName())"
+        let primary = Self.searchEngineName()
+        if let secondary = SearchProvider.secondary(savedValue: Store.shared.string("secondarySearchEngine")) {
+            searchHint.stringValue = "Return: \(primary)  ·  ⇧Return: \(secondary.displayName)"
+        } else {
+            searchHint.stringValue = "Search with \(primary)"
+        }
     }
 
     /// Display name for the configured search engine.

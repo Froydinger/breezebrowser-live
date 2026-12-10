@@ -1,7 +1,20 @@
 import Foundation
 
-enum SearchProvider: String {
-    case google, duckduckgo, bing, brave, chatgpt
+enum SearchProvider: String, CaseIterable {
+    case google, duckduckgo, bing, brave, chatgpt, gemini, googleAIMode = "google-ai-mode"
+
+    // Missing/unknown secondary values must not silently opt a user into a new provider.
+    static func secondary(savedValue: String?) -> Self? {
+        guard let savedValue else { return nil }
+        return Self(rawValue: savedValue.lowercased())
+    }
+
+    static func destination(for input: String, primary: Self, secondary: Self?, useSecondary: Bool) -> String? {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        if !useSecondary, let address = address(for: query) { return address }
+        return (useSecondary ? secondary ?? primary : primary).searchURL(query: query).absoluteString
+    }
 
     init(savedValue: String?) {
         self = Self(rawValue: savedValue?.lowercased() ?? "") ?? .google
@@ -14,6 +27,8 @@ enum SearchProvider: String {
         case .bing: "Bing"
         case .brave: "Brave"
         case .chatgpt: "ChatGPT"
+        case .gemini: "Gemini"
+        case .googleAIMode: "Google AI Mode"
         }
     }
 
@@ -25,10 +40,13 @@ enum SearchProvider: String {
         case .bing: base = "https://www.bing.com/search"
         case .brave: base = "https://search.brave.com/search"
         case .chatgpt: base = "https://chatgpt.com/"
+        case .gemini: base = "https://gemini.google.com/app"
+        case .googleAIMode: base = "https://www.google.com/search"
         }
         var url = URLComponents(string: base)!
         url.queryItems = [URLQueryItem(name: "q", value: query)]
         if self == .chatgpt { url.queryItems?.append(URLQueryItem(name: "hints", value: "search")) }
+        if self == .googleAIMode { url.queryItems?.append(URLQueryItem(name: "udm", value: "50")) }
         // A literal '+' is interpreted as a space by form-style query parsers.
         url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return url.url!

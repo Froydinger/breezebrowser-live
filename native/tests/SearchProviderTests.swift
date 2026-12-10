@@ -6,7 +6,7 @@ import Foundation
         for value in [nil, "", "spectra", "unknown"] as [String?] {
             precondition(SearchProvider(savedValue: value) == .google)
         }
-        for provider in [SearchProvider.google, .duckduckgo, .bing, .brave, .chatgpt] {
+        for provider in SearchProvider.allCases {
             precondition(SearchProvider(savedValue: provider.rawValue) == provider)
             let url = provider.searchURL(query: query)
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
@@ -25,6 +25,24 @@ import Foundation
                                   ("127.0.0.1:8080", "https://127.0.0.1:8080"), ("breeze://settings", "breeze://settings"), ("about:blank", "about:blank"), ("file:///tmp/example.html", "file:///tmp/example.html")] {
             precondition(SearchProvider.address(for: input) == expected, input)
         }
-        print("Search provider migration, direct routing, and query encoding passed.")
+        for value in [nil, "", "off", "spectra", "unknown"] as [String?] {
+            precondition(SearchProvider.secondary(savedValue: value) == nil)
+        }
+        for engine in SearchProvider.allCases {
+            precondition(SearchProvider.secondary(savedValue: engine.rawValue.uppercased()) == engine)
+        }
+        let d = SearchProvider.destination(for:primary:secondary:useSecondary:)
+        precondition(d("  example.com  ", .google, .chatgpt, false) == "https://example.com")
+        precondition(d("  example.com  ", .google, .chatgpt, true) == "https://chatgpt.com/?q=example.com&hints=search")
+        precondition(d("weather", .google, .chatgpt, false) == "https://www.google.com/search?q=weather")
+        precondition(d("weather", .google, nil, true) == "https://www.google.com/search?q=weather")
+        precondition(d("weather", .gemini, .duckduckgo, false) == "https://gemini.google.com/app?q=weather")
+        precondition(d("weather", .gemini, .duckduckgo, true) == "https://duckduckgo.com/?q=weather")
+        precondition(d("weather", .chatgpt, .bing, true) == "https://www.bing.com/search?q=weather")
+        precondition(d("weather", .google, .googleAIMode, true) == "https://www.google.com/search?q=weather&udm=50")
+        precondition(d("breeze://settings", .gemini, .bing, false) == "breeze://settings")
+        precondition(d("  ", .google, .chatgpt, true) == nil)
+        precondition(d("\t\n", .google, nil, false) == nil)
+        print("Search migration, dual routing, URL navigation, and query encoding passed.")
     }
 }

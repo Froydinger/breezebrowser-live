@@ -35,6 +35,7 @@ final class Store {
         "pinSize": "large",
         "searchEngine": "google",
         "searchEngineExplicit": false,
+        "secondarySearchEngine": "off",
         "clock24": false,
         "showGreeting": true,
         "newTabSuggestions": true,
@@ -91,6 +92,7 @@ final class Store {
             for (k, v) in saved { s[k] = v }
         }
         s["searchEngine"] = SearchProvider(savedValue: s["searchEngine"] as? String).rawValue
+        s["secondarySearchEngine"] = SearchProvider.secondary(savedValue: s["secondarySearchEngine"] as? String)?.rawValue ?? "off"
         s["accent"] = Store.defaults["accent"]
         if s["browserSoundVolumeDefaultVersion"] as? String != "5.0.9" {
             s["browserSoundVolume"] = 10

@@ -347,8 +347,12 @@
     .cloud-status { min-height: 18px; font-size: 12px; color: var(--text-soft); }
     .cloud-status.error { color: #e5484d; }
     .cloud-legal-line { color: var(--text-soft); font-size: 11.5px; line-height: 1.5; }
-    .cloud-legal { padding: 0 18px 15px; }
-    .cloud-legal details { padding: 11px 0; border-top: 1px solid var(--border); }
+    #cloud-account-section .section-intro + .card { margin-bottom: 0; }
+    .cloud-legal { margin-top: 14px; padding: 0 18px; }
+    .cloud-legal details { padding: 13px 0; }
+    .cloud-legal details:has(+ details:not(.settings-filtered)) { border-bottom: 1px solid var(--border); }
+    .search-note { padding: 0 18px 14px; line-height: 1.5; }
+    [data-sec="search"] select { flex: 0 0 auto; max-width: 49%; }
     .cloud-legal summary { cursor: pointer; color: var(--text); font-size: 12.5px; font-weight: 600; }
     .cloud-legal p { margin-top: 8px; color: var(--text-soft); font-size: 12px; line-height: 1.55; }
     .cloud-category .row-hint { max-width: 460px; }
@@ -466,17 +470,36 @@
       <div class="card">
         <div class="row">
           <div>
-            <div class="row-label">Search engine</div>
-            <div class="row-hint">Used by the address bar and new tab. Searches go directly to the selected provider; ChatGPT receives only the submitted query, not your page context.</div>
+            <label class="row-label" for="searchEngine">Primary search</label>
+            <div class="row-hint">Return visits addresses or searches here.</div>
           </div>
           <select id="searchEngine">
             <option value="google">Google (default)</option>
-            <option value="chatgpt">ChatGPT</option>
             <option value="duckduckgo">DuckDuckGo</option>
             <option value="bing">Bing</option>
             <option value="brave">Brave</option>
+            <option value="chatgpt">ChatGPT</option>
+            <option value="gemini">Gemini</option>
+            <option value="google-ai-mode">Google AI Mode</option>
           </select>
         </div>
+        <div class="row">
+          <div>
+            <label class="row-label" for="secondarySearchEngine">Secondary search</label>
+            <div class="row-hint">Shift + Return uses this engine. Try ChatGPT for answers.</div>
+          </div>
+          <select id="secondarySearchEngine">
+            <option value="off">Same as primary</option>
+            <option value="google">Google</option>
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="bing">Bing</option>
+            <option value="brave">Brave</option>
+            <option value="chatgpt">ChatGPT (recommended)</option>
+            <option value="gemini">Gemini</option>
+            <option value="google-ai-mode">Google AI Mode</option>
+          </select>
+        </div>
+        <p class="row-hint search-note">Breeze sends only the submitted text directly to the selected provider, not the page or other tabs. AI destinations may require sign-in.</p>
       </div>
     </section>
     <div class="sec-eyebrow">Tabs &amp; Performance</div>
@@ -858,7 +881,7 @@
       <div class="card" id="faq">
         <details>
           <summary>Search the web</summary>
-          <p>Type an address to visit it, or type anything else to search. Google is the default. Choose another engine in Settings → Search. ChatGPT opens its own website; Breeze does not embed an assistant.</p>
+          <p>Type an address and press Return to visit it, or type a query to use your primary engine. Shift + Return searches with your secondary engine, or your primary when no separate engine is selected. Google remains the default. Choose either engine in Settings → Search. AI providers open their own websites.</p>
         </details>
         <details>
           <summary>Pin sites &amp; make tab groups</summary>
@@ -866,7 +889,7 @@
         </details>
         <details>
           <summary>Shortcuts cheat-sheet</summary>
-          <p><b>⌘T</b> new tab · <b>⌥⌘T</b> private tab · <b>⇧⌘N</b> private window · <b>⌘W</b> close tab · <b>⌘L</b> address bar · <b>Shift-Enter</b> force web search from the address/new-tab field · <b>⌘F</b> find · <b>⌘G</b> next match · <b>⇧⌘G</b> previous match · <b>⌘R</b> reload · <b>⌘[</b> back · <b>⌘]</b> forward · <b>⌘S</b> sidebar · <b>⇧⌘D</b> cycle theme · <b>⌘Y</b> history · <b>⌥⌘B</b> bookmarks · <b>⇧⌘J</b> downloads.</p>
+          <p><b>⌘T</b> new tab · <b>⌥⌘T</b> private tab · <b>⇧⌘N</b> private window · <b>⌘W</b> close tab · <b>⌘L</b> address bar · <b>Shift-Enter</b> search with the secondary engine from the address/new-tab field · <b>⌘F</b> find · <b>⌘G</b> next match · <b>⇧⌘G</b> previous match · <b>⌘R</b> reload · <b>⌘[</b> back · <b>⌘]</b> forward · <b>⌘S</b> sidebar · <b>⇧⌘D</b> cycle theme · <b>⌘Y</b> history · <b>⌥⌘B</b> bookmarks · <b>⇧⌘J</b> downloads.</p>
         </details>
         <details>
           <summary>A site looks broken</summary>
@@ -949,7 +972,7 @@
       const all = Array.from(document.querySelectorAll('#settings-content section, #settings-content > p.footer-note, #settings-content > .sec-eyebrow'));
       if (!q) {
         all.forEach((el) => { el.style.display = ''; });
-        document.querySelectorAll('#settings-content .row').forEach((r) => { r.style.display = ''; });
+        document.querySelectorAll('#settings-content .row, #settings-content .card, #settings-content .card > details').forEach((el) => { el.style.display = ''; el.classList.remove('settings-filtered'); });
         noResults.style.display = 'none';
         syncRailToScroll();
         return;
@@ -957,13 +980,19 @@
       let anyVisible = false;
       document.querySelectorAll('#settings-content .sec-eyebrow').forEach((e) => { e.style.display = 'none'; });
       document.querySelectorAll('#settings-content section').forEach((sec) => {
-        const rows = Array.from(sec.querySelectorAll('.row'));
+        const entries = '.row, .card > details';
+        const rows = Array.from(sec.querySelectorAll(entries));
         let hit = 0;
         if (rows.length) {
           rows.forEach((row) => {
             const match = row.textContent.toLowerCase().includes(q);
             row.style.display = match ? '' : 'none';
-            if (match) hit++;
+            row.classList.toggle('settings-filtered', !match);
+            if (match && !row.closest('[hidden]')) hit++;
+          });
+          sec.querySelectorAll('.card').forEach((card) => {
+            const children = Array.from(card.querySelectorAll(entries));
+            card.style.display = children.length && !children.some((el) => el.style.display !== 'none') ? 'none' : '';
           });
         } else if (sec.textContent.toLowerCase().includes(q)) {
           hit = 1;
@@ -1048,6 +1077,7 @@
       document.getElementById('showGreeting').checked = settings.showGreeting !== false;
       document.getElementById('newTabSuggestions').checked = settings.newTabSuggestions !== false;
       document.getElementById('searchEngine').value = settings.searchEngine || 'google';
+      document.getElementById('secondarySearchEngine').value = settings.secondarySearchEngine || 'off';
       const adMode = settings.adblockEnabled === false || settings.adblockMode === 'off'
         ? 'off'
         : ((settings.adblockMode === 'advanced' || settings.adblockMode === 'extreme') ? 'advanced' : 'on');
@@ -1151,6 +1181,8 @@
       ['cloud-export', 'cloud-sign-out', 'cloud-delete'].forEach((id) => {
         document.getElementById(id).disabled = !signedIn;
       });
+      const filter = document.getElementById('settings-search').value;
+      if (filter.trim()) filterSettings(filter);
     }
     function showCloudMessage(targetID, message, error) {
       const el = document.getElementById(targetID);
@@ -1241,6 +1273,7 @@
     document.getElementById('showGreeting').addEventListener('change', (e) => set('showGreeting', e.target.checked));
     document.getElementById('newTabSuggestions').addEventListener('change', (e) => set('newTabSuggestions', e.target.checked));
     document.getElementById('searchEngine').addEventListener('change', (e) => set('searchEngine', e.target.value));
+    document.getElementById('secondarySearchEngine').addEventListener('change', (e) => set('secondarySearchEngine', e.target.value));
     document.getElementById('adblockModeSelect').addEventListener('change', (e) => {
       const mode = e.target.value;
       set('adblockEnabled', mode !== 'off');

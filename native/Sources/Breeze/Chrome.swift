@@ -2,6 +2,14 @@
 
 import Cocoa
 
+enum SearchShortcut {
+    static func usesSecondary(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76 else { return false }
+        let modifiers = event.modifierFlags.intersection([.shift, .command, .option, .control])
+        return modifiers == .shift
+    }
+}
+
 let breezeSidebarDragType = NSPasteboard.PasteboardType("com.froydinger.breeze.sidebar-item")
 
 enum SidebarDragKind: String {
@@ -299,7 +307,7 @@ final class SplitPane: NSView {
     let address = NSTextField()
     private let addressWrap = NSView()
     let content = NSView()
-    var onNavigate: ((String) -> Void)?
+    var onNavigate: ((String, Bool) -> Void)?
     var onCopyLink: (() -> Void)?
     var onClearCache: (() -> Void)?
     var onBookmark: (() -> Void)?
@@ -466,7 +474,7 @@ final class SplitPane: NSView {
         activePane = active
         applyTheme()
     }
-    @objc private func submit() { onNavigate?(address.stringValue) }
+    @objc private func submit() { onNavigate?(address.stringValue, SearchShortcut.usesSecondary(NSApp.currentEvent)) }
     @objc func applyTheme() {
         let p = Theme.shared.palette
         layer?.backgroundColor = p.surface.cgColor

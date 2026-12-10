@@ -1452,7 +1452,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func wireSplitPane(_ pane: SplitPane, tab: Tab) {
-        pane.onNavigate = { [weak self, weak tab] text in if let tab { self?.navigateTab(tab, text) } }
+        pane.address.delegate = self
+        pane.onNavigate = { [weak self, weak tab] text, secondary in
+            if let tab { self?.navigateTab(tab, text, useSecondary: secondary) }
+        }
         pane.back.onTap = { [weak tab] in tab?.webView.goBack() }
         pane.forward.onTap = { [weak tab] in tab?.webView.goForward() }
         pane.reload.onTap = { [weak self, weak pane, weak tab] in
@@ -1476,11 +1479,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
 
-    func navigateTab(_ t: Tab, _ text: String) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
-        let destination = SearchProvider.address(for: q) ?? searchURL(for: q)
-        if let url = URL(string: destination) { loadPreparedURL(url, in: t, focus: false) }
+    func navigateTab(_ t: Tab, _ text: String, useSecondary: Bool = false) {
+        guard let destination = searchDestination(for: text, useSecondary: useSecondary),
+              let url = URL(string: destination) else { return }
+        loadPreparedURL(url, in: t, focus: false)
     }
 
     // MARK: - Split view ----------------------------------------------------
@@ -3204,7 +3206,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// target/action. Defer the resulting navigation until AppKit finishes the
     /// current key event, and coalesce those two callbacks into one submission.
     private func queueAddressSubmission(_ text: String, isCmdEnter: Bool,
-                                        forceWebSearch: Bool = false) {
+                                        useSecondary: Bool = false) {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, !addressSubmissionPending else { return }
         addressSubmissionPending = true
@@ -3212,11 +3214,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.addressSubmissionPending = false
-            if forceWebSearch {
-                self.navigate(self.searchURL(for: query))
-            } else {
-                self.submitQuery(query, isCmdEnter: isCmdEnter)
-            }
+            self.submitQuery(query, isCmdEnter: isCmdEnter, useSecondary: useSecondary)
         }
     }
 
@@ -3247,10 +3245,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         return attr
     }
 
-    func submitQuery(_ text: String, isCmdEnter: Bool) {
-        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return }
-        navigate(SearchProvider.address(for: query) ?? searchURL(for: query))
+    func submitQuery(_ text: String, isCmdEnter: Bool, useSecondary: Bool = false) {
+        guard let destination = searchDestination(for: text, useSecondary: useSecondary) else { return }
+        navigate(destination)
     }
 
     func syncChrome() {
@@ -5172,11 +5169,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             if let key = args["key"] as? String {
                 if key == "accent" {
                     Store.shared.settings["accent"] = Theme.defaultAccent
+                } else if key == "searchEngine" {
+                    Store.shared.settings[key] = SearchProvider(savedValue: args["value"] as? String).rawValue
+                    Store.shared.settings["searchEngineExplicit"] = true
+                } else if key == "secondarySearchEngine" {
+                    Store.shared.settings[key] = SearchProvider.secondary(savedValue: args["value"] as? String)?.rawValue ?? "off"
                 } else {
                     Store.shared.settings[key] = args["value"]
-                }
-                if key == "searchEngine" {
-                    Store.shared.settings["searchEngineExplicit"] = true
                 }
                 Store.shared.saveSettings()
                 applySettingsChange(changedKey: key)
@@ -5330,7 +5329,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             newTab.reloadSuggestions()
         }
         if changedKey == nil || changedKey == "clock24" { tickSidebarClock() }
-        if changedKey == nil || changedKey == "clock24" || changedKey == "showGreeting" || changedKey == "userName" || changedKey == "searchEngine" {
+        if changedKey == nil || changedKey == "clock24" || changedKey == "showGreeting" || changedKey == "userName" || changedKey == "searchEngine" || changedKey == "secondarySearchEngine" {
             newTab.tick()
         }
         if changedKey == "notificationSounds" || changedKey == "browserSoundVolume" {
@@ -5344,8 +5343,20 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         picker.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
     }
 
+    private var primarySearchProvider: SearchProvider {
+        SearchProvider(savedValue: Store.shared.string("searchEngine"))
+    }
+
     func searchURL(for query: String) -> String {
-        SearchProvider(savedValue: Store.shared.string("searchEngine")).searchURL(query: query).absoluteString
+        primarySearchProvider.searchURL(query: query).absoluteString
+    }
+
+    private func searchDestination(for text: String, useSecondary: Bool) -> String? {
+        SearchProvider.destination(
+            for: text, primary: primarySearchProvider,
+            secondary: SearchProvider.secondary(savedValue: Store.shared.string("secondarySearchEngine")),
+            useSecondary: useSecondary
+        )
     }
 
     func currentHost() -> String? {
@@ -5876,9 +5887,19 @@ extension BrowserController: AddressSuggestionsDelegate {
                 return true
             }
         }
+        let shiftSearch = isFieldSubmitCommand(commandSelector) &&
+            SearchShortcut.usesSecondary(NSApp.currentEvent)
+        if shiftSearch, !textView.hasMarkedText() {
+            if control === leftPane.address || control === rightPane.address {
+                let pane = control === leftPane.address ? leftPane : rightPane
+                let text = textView.string
+                let action = pane.onNavigate
+                DispatchQueue.main.async { action?(text, true) }
+                return true
+            }
+        }
         if control === address || control === newTab.field {
-            let shiftSearch = (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false) &&
-                isFieldSubmitCommand(commandSelector)
+            if isFieldSubmitCommand(commandSelector), textView.hasMarkedText() { return false }
             if suggestionsPopover.isShown {
                 if commandSelector == #selector(NSResponder.moveUp(_:)) {
                     suggestionsPopover.moveSelectionUp()
@@ -5888,7 +5909,7 @@ extension BrowserController: AddressSuggestionsDelegate {
                     return true
                 } else if isFieldSubmitCommand(commandSelector) {
                     if shiftSearch {
-                        submitField(control, textView: textView, forceWebSearch: true)
+                        submitField(control, textView: textView, useSecondary: true)
                         return true
                     }
                     if suggestionsPopover.triggerSelected() {
@@ -5901,30 +5922,26 @@ extension BrowserController: AddressSuggestionsDelegate {
                     return true
                 }
             } else if isFieldSubmitCommand(commandSelector) {
-                submitField(control, textView: textView, forceWebSearch: shiftSearch)
+                submitField(control, textView: textView, useSecondary: shiftSearch)
                 return true
             }
         }
         return false
     }
 
-    private func submitField(_ control: NSControl, textView: NSTextView, forceWebSearch: Bool = false) {
+    private func submitField(_ control: NSControl, textView: NSTextView, useSecondary: Bool = false) {
         guard let field = control as? NSTextField else { return }
         let text = textView.string
         let isCmd = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         suggestionsPopover.hide()
         if field === address {
-            queueAddressSubmission(text, isCmdEnter: isCmd, forceWebSearch: forceWebSearch)
+            queueAddressSubmission(text, isCmdEnter: isCmd, useSecondary: useSecondary)
             return
         }
         if field === newTab.field {
             field.stringValue = ""
             newTab.updateFieldHeight()
         }
-        if forceWebSearch {
-            navigate(searchURL(for: text))
-            return
-        }
-        submitQuery(text, isCmdEnter: isCmd)
+        queueAddressSubmission(text, isCmdEnter: isCmd, useSecondary: useSecondary)
     }
 }
