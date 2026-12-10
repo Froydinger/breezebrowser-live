@@ -14,8 +14,10 @@ python3 - "$APP/Contents/Info.plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], 'rb') as f:
     info = plistlib.load(f)
-if not all(info.get(k) for k in ('BreezeCloudAIBaseURL', 'BreezeCloudClientToken')):
-    raise SystemExit('Required Aero configuration is missing.')
+if not all(info.get(k) for k in ('BreezeCloudRedirectURI', 'BreezeCloudSupabaseAnonKey')):
+    raise SystemExit('Required Breeze Cloud account configuration is missing.')
+if any(k in info for k in ('BreezeCloudAIBaseURL', 'BreezeCloudClientToken')):
+    raise SystemExit('Legacy Aero configuration must not be included.')
 PY
 codesign --verify --deep --strict "$APP"
 SIGNATURE=$(codesign -dv --verbose=4 "$APP" 2>&1)

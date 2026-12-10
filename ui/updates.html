@@ -227,6 +227,11 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.0', icon: 'search-check', title: 'Two ways to search', major: true, items: [
+        ['Choose two search engines', 'Press Return to visit an address or use your primary search. Press Shift + Return to use your secondary search. Your existing primary choice stays put.'],
+        ['Try Google and ChatGPT', 'Use Google for everyday search and ChatGPT for answers, or choose different providers in Settings → Search. Gemini is in preview and may open without your query.'],
+        ['Cleaner Settings', 'Privacy Policy and Terms have their own space, and Settings search finds both.']
+      ] },
       { v: '6.4.0', icon: 'search-check', title: 'Breeze gets back to browsing', major: true, items: [
         '<b>Just a browser</b> — The built-in assistant, chat tabs, and AI tools are gone.',
         '<b>Search your way</b> — Google is the default. If you used Spectra, Breeze now uses Google. To try ChatGPT, select it in Settings → Search to open results on ChatGPT itself.',
