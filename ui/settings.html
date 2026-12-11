@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <title>Settings</title>
+  <script>
+    const initialTheme = window.breezeInternal?.theme;
+    document.documentElement.classList.toggle('dark',
+      initialTheme === 'dark' || (initialTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches));
+  </script>
   <style>
     :root {
       --page-bg: #f6f2ec;
@@ -369,9 +374,9 @@
   <link rel="stylesheet" href="page-theme.css" />
 
   <style>
-    html:not(.dark) .breeze-settings { --panel:#f9fbfc; --rail:#edf4f6; --text:#202c31; --text-soft:#52646c; --surface:#ffffff; --surface-active:#fff; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --nav-active:#104c57; --kbd:#eef5f7; background:var(--panel); }
-    html.dark .breeze-settings { --default-button-text:#102226; --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
-    .breeze-settings #settings-nav { width:220px;padding:25px 16px;gap:4px;background:var(--rail) }
+    html:not(.dark) .breeze-settings { --breeze-chrome-edge:#fff; --panel:#f9fbfc; --rail:#edf4f6; --text:#202c31; --text-soft:#52646c; --surface:#ffffff; --surface-active:#fff; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --nav-active:#104c57; --kbd:#eef5f7; background:var(--panel); }
+    html.dark .breeze-settings { --breeze-chrome-edge:#000; --default-button-text:#102226; --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
+    .breeze-settings #settings-nav { width:220px;padding:25px 16px;gap:4px;border-right:0;background:linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),linear-gradient(90deg,var(--breeze-chrome-edge),var(--rail) 24px,var(--rail) 75%,var(--panel)); }
     .breeze-settings .nav-brand { padding:2px 8px 14px;font-size:16px; }
     .breeze-settings .brand-logo { border-radius:0;filter:none;width:30px;height:30px;flex-basis:30px; }
     .breeze-settings .brand-logo img { filter:none; }
@@ -385,7 +390,7 @@
     .breeze-settings #settings-nav button:not(.on):hover {background:color-mix(in srgb,var(--selected) 52%,var(--rail)) }
     .breeze-settings #settings-nav button.nav-danger {color:#a4242f!important;margin-top:8px}
     html.dark .breeze-settings #settings-nav button.nav-danger {color:#f3a3a9!important}
-    .breeze-settings #settings-content { padding:0 clamp(21px,4vw,55px) 72px; }
+    .breeze-settings #settings-content { padding:0 clamp(21px,4vw,55px) 72px;background:linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),var(--panel); }
     .breeze-settings #settings-search-wrap { background:none;padding:0;position:static; }
     .breeze-settings .sec-eyebrow { margin-top:32px }
     .breeze-settings .card { border-radius:17px;box-shadow:none; }
@@ -1068,7 +1073,7 @@
     });
 
     let settings = {};
-    let effective = 'light'; // resolved light/dark from main (handles System)
+    let effective = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
     function tintBreezeLogos() {
       const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3aa6b9';
       const hex = accent.replace('#', '');
@@ -1108,7 +1113,7 @@
       document.documentElement.classList.toggle('dark', effective === 'dark');
       document.documentElement.style.setProperty('--accent', '#3aa6b9');
       document.querySelectorAll('#theme-seg button').forEach((b) =>
-        b.classList.toggle('on', b.dataset.v === (settings.theme || 'light')));
+        b.classList.toggle('on', b.dataset.v === (settings.theme || 'system')));
       document.getElementById('clock24').checked = !!settings.clock24;
       document.getElementById('showGreeting').checked = settings.showGreeting !== false;
       document.getElementById('newTabSuggestions').checked = settings.newTabSuggestions !== false;
@@ -1298,7 +1303,7 @@
     breezeInternal.onCloudState(renderCloudState);
     breezeInternal.getCloudState().then((result) => renderCloudState(result && result.state ? result.state : result));
 
-    breezeInternal.getSettings().then((s) => { settings = s; effective = s.theme === 'dark' ? 'dark' : (s.theme === 'system' ? effective : 'light'); render(); });
+    breezeInternal.getSettings().then((s) => { settings = s; if (s.theme === 'dark' || s.theme === 'light') effective = s.theme; render(); });
     breezeInternal.onSettings((s) => { settings = s; render(); });
     breezeInternal.onTheme((t) => { effective = t; render(); });
 

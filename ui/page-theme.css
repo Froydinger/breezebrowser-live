@@ -86,3 +86,13 @@ html.dark body.breeze-utility {
 .breeze-utility .utility-empty strong { display: block; color: var(--utility-text); margin-bottom: 4px; }
 .breeze-utility .utility-toolbar { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .breeze-utility .utility-toolbar button { flex: none; }
+
+/* The built-in browser-content edges meet the native address bar and sidebar. */
+html { --breeze-chrome-edge: #fff; }
+html.dark { --breeze-chrome-edge: #000; }
+html body.breeze-utility {
+  background:
+    linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),
+    linear-gradient(90deg,var(--breeze-chrome-edge),transparent 34px),
+    var(--utility-canvas);
+}

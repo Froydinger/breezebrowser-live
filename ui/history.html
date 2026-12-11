@@ -64,7 +64,11 @@
     .pill.danger { border-color:transparent; color:#fff; background:var(--danger-bg); }
     .pill.danger:hover:not(:disabled) { filter:brightness(1.12); }
     #clear-error { color:var(--danger); margin:12px 0 0; }
-  </style>
+      html body.history-page { --breeze-chrome-edge:#fff; background:
+      linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),
+      linear-gradient(90deg,var(--breeze-chrome-edge),transparent 34px),var(--panel); }
+    html.dark body.history-page { --breeze-chrome-edge:#000; }
+</style>
 </head>
 <body class="history-page">
   <main>
