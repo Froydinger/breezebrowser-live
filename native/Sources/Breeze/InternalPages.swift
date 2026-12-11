@@ -88,7 +88,7 @@ let breezeBridgeJS = """
   function send(method, args) {
     window.webkit.messageHandlers.breezeMsg.postMessage({ method: method, args: args || {} });
   }
-  if (window.__bzTheme === undefined) window.__bzTheme = 'light';
+  if (window.__bzTheme === undefined) window.__bzTheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (window.__bzSettings === undefined) window.__bzSettings = {};
   window.breezeInternal = {
     get theme() { return window.__bzTheme; },
@@ -124,6 +124,7 @@ let breezeBridgeJS = """
     resetBrowser: function () { return call('resetBrowser'); },
     isDefaultBrowser: function () { return call('isDefaultBrowser'); },
     makeDefaultBrowser: function () { return call('makeDefaultBrowser'); },
+    openDefaultBrowserSettings: function () { return call('openDefaultBrowserSettings'); },
     openSystemPasswords: function () { send('openSystemPasswords'); },
     switchToTab: function (id) { send('switchToTab', { id: id }); },
     onAIReady: function () {},

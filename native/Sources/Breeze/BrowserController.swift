@@ -5054,7 +5054,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if (window.__bzOnSettings) window.__bzOnSettings(window.__bzSettings);
         (function(){var s=document.getElementById('bz-accent-fix')||document.createElement('style');
           s.id='bz-accent-fix';
-          s.textContent='.seg button.on,.dz-btn:hover,#make-default,.tag{color:\(onText) !important;}';
+          s.textContent='.seg button.on,.dz-btn:hover,.tag{color:\(onText) !important;}';
           if(!s.parentNode)document.head.appendChild(s);})();
         """
     }
@@ -5305,9 +5305,21 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             Store.shared.history = []; Store.shared.bookmarks = []
             Store.shared.saveSettings(); Store.shared.savePins(); Store.shared.saveHistory(); Store.shared.saveBookmarks()
             pins = []; renderPins(); applySettingsChange(); resolve("{}")
-        case "makeDefaultBrowser":
-            let settings = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!
-            resolve(NSWorkspace.shared.open(settings) ? "true" : "false")
+        case "makeDefaultBrowser", "openDefaultBrowserSettings":
+            guard let page = InternalPage.bundledPage(at: message.frameInfo.request.url),
+                  page == .settings || page == .onboarding, let id else {
+                resolve("false")
+                return
+            }
+            let opensSettings = method == "openDefaultBrowserSettings"
+            Task { @MainActor [weak self, weak wv] in
+                guard let self else { return }
+                let ok = opensSettings
+                    ? await self.openDefaultBrowserSettings()
+                    : await self.requestDefaultBrowser()
+                let json = ok ? "true" : "false"
+                _ = try? await wv?.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id), \(json.debugDescription))"))
+            }
         case "isDefaultBrowser":
             resolve(isDefaultBrowser() ? "true" : "false")
         case "openSystemPasswords":
@@ -5331,13 +5343,52 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
 
-    private func isDefaultBrowser() -> Bool {
-        guard let bid = Bundle.main.bundleIdentifier else { return false }
-        return ["http", "https"].allSatisfy { scheme in
-            guard let url = URL(string: "\(scheme)://example.com"),
-                  let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return false }
-            return Bundle(url: app)?.bundleIdentifier == bid
+    @MainActor
+    private func requestDefaultBrowser() async -> Bool {
+        guard !isDefaultBrowser() else { return true }
+        let ws = NSWorkspace.shared
+        let app = Bundle.main.bundleURL
+        do {
+            // macOS owns the confirmation. If the first request is declined,
+            // stop before asking about the other scheme.
+            for scheme in ["http", "https"] where !handlesWebScheme(scheme) {
+                try await ws.setDefaultApplication(at: app, toOpenURLsWithScheme: scheme)
+            }
+            return isDefaultBrowser()
+        } catch {
+            return isDefaultBrowser()
         }
+    }
+
+    @MainActor
+    private func openDefaultBrowserSettings() async -> Bool {
+        let ws = NSWorkspace.shared
+        if let pane = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
+            do {
+                try await ws.open(pane, configuration: NSWorkspace.OpenConfiguration())
+                return true
+            } catch {
+                // The deep link may fail on some versions. Open Settings itself.
+            }
+        }
+        guard let app = ws.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") else { return false }
+        do {
+            _ = try await ws.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func handlesWebScheme(_ scheme: String) -> Bool {
+        guard let bid = Bundle.main.bundleIdentifier,
+              let url = URL(string: "\(scheme)://example.com"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return false }
+        return Bundle(url: app)?.bundleIdentifier == bid
+    }
+
+    private func isDefaultBrowser() -> Bool {
+        handlesWebScheme("http") && handlesWebScheme("https")
     }
 
     func applySettingsChange(changedKey: String? = nil) {

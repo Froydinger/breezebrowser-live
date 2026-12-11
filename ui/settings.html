@@ -374,7 +374,7 @@
 
   <style>
     html:not(.dark) .breeze-settings { --panel:#f9fbfc; --rail:#edf4f6; --text:#202c31; --text-soft:#52646c; --surface:#ffffff; --surface-active:#fff; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --nav-active:#104c57; --kbd:#eef5f7; background:var(--panel); }
-    html.dark .breeze-settings { --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
+    html.dark .breeze-settings { --default-button-text:#102226; --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
     .breeze-settings #settings-nav { width:220px;padding:25px 16px;gap:4px;background:var(--rail) }
     .breeze-settings .nav-brand { padding:2px 8px 14px;font-size:16px; }
     .breeze-settings .brand-logo { border-radius:0;filter:none;width:30px;height:30px;flex-basis:30px; }
@@ -526,9 +526,10 @@
         <div class="row">
           <div>
             <div class="row-label">Default browser</div>
-            <div class="row-hint" id="default-hint">Choose Breeze in System Settings to open web links here.</div>
+            <div class="row-hint" id="default-hint" role="status">Open links from other apps in Breeze.</div>
+            <button type="button" class="seg" id="open-default-settings" style="margin-top:7px;font:inherit;font-size:12px;cursor:pointer">Open System Settings</button>
           </div>
-          <button class="seg" id="make-default" style="border:none;background:var(--accent);color:#fff;padding:8px 14px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer">Open System Settings</button>
+          <button class="seg" id="make-default" style="border:none;background:var(--accent);color:var(--default-button-text,#fff);padding:8px 14px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer">Make Default</button>
         </div>
       </div>
     </section>
@@ -1530,22 +1531,52 @@
     }
 
     // ----- default browser -----
-    async function refreshDefault() {
+    const defaultButton = document.getElementById('make-default');
+    const defaultSettings = document.getElementById('open-default-settings');
+    const defaultHint = document.getElementById('default-hint');
+    const manualDefaultHint = 'In System Settings, open Desktop & Dock and choose Breeze under Default web browser.';
+    let defaultPending = false;
+    async function refreshDefault(fallback) {
+      if (defaultPending) return;
       const isDef = await breezeInternal.isDefaultBrowser();
-      const btn = document.getElementById('make-default');
-      btn.textContent = isDef ? 'Default ✓' : 'Open System Settings';
-      document.getElementById('default-hint').textContent = isDef
+      if (defaultPending) return;
+      defaultButton.textContent = isDef ? 'Default ✓' : 'Make Default';
+      defaultHint.textContent = isDef
         ? 'Breeze opens web links from other apps.'
-        : 'In Desktop & Dock, choose Breeze under Default web browser.';
-      btn.disabled = isDef;
-      btn.style.opacity = isDef ? '0.6' : '1';
+        : (fallback || 'Open links from other apps in Breeze.');
+      defaultButton.disabled = isDef;
+      defaultButton.style.opacity = isDef ? '0.6' : '1';
+      defaultSettings.hidden = isDef;
     }
     refreshDefault();
-    window.addEventListener('focus', refreshDefault);
-    document.getElementById('make-default').addEventListener('click', async () => {
-      const opened = await breezeInternal.makeDefaultBrowser();
-      if (!opened) document.getElementById('default-hint').textContent =
-        'Open System Settings → Desktop & Dock → Default web browser, then choose Breeze.';
+    window.addEventListener('focus', () => refreshDefault());
+    defaultButton.addEventListener('click', async () => {
+      if (defaultPending) return;
+      defaultPending = true;
+      defaultButton.disabled = true;
+      defaultSettings.disabled = true;
+      defaultHint.textContent = 'Choose Breeze in the macOS confirmation.';
+      try {
+        const changed = await breezeInternal.makeDefaultBrowser();
+        defaultPending = false;
+        await refreshDefault(changed ? undefined : 'Default unchanged. ' + manualDefaultHint);
+      } catch (_) {
+        defaultPending = false;
+        defaultButton.disabled = false;
+        defaultHint.textContent = manualDefaultHint;
+      } finally {
+        defaultSettings.disabled = false;
+      }
+    });
+    defaultSettings.addEventListener('click', async () => {
+      defaultHint.textContent = manualDefaultHint;
+      try {
+        if (!(await breezeInternal.openDefaultBrowserSettings())) {
+          defaultHint.textContent = 'Settings could not open automatically. ' + manualDefaultHint;
+        }
+      } catch (_) {
+        defaultHint.textContent = manualDefaultHint;
+      }
     });
   </script>
 </body>
