@@ -515,16 +515,6 @@
             <span class="knob"></span>
           </label>
         </div>
-        <div class="row">
-          <div>
-            <div class="row-label">Show greeting</div>
-            <div class="row-hint">"Good morning." under the clock</div>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="showGreeting" />
-            <span class="knob"></span>
-          </label>
-        </div>
       </div>
     </section>
     <section data-sec="general">
@@ -1131,7 +1121,6 @@
       document.querySelectorAll('#theme-seg button').forEach((b) =>
         b.classList.toggle('on', b.dataset.v === (settings.theme || 'system')));
       document.getElementById('clock24').checked = !!settings.clock24;
-      document.getElementById('showGreeting').checked = settings.showGreeting !== false;
       document.getElementById('newTabSuggestions').checked = settings.newTabSuggestions !== false;
       document.getElementById('searchEngine').value = settings.searchEngine || 'google';
       document.getElementById('secondarySearchEngine').value = settings.secondarySearchEngine || 'off';
@@ -1327,7 +1316,6 @@
     document.querySelectorAll('#theme-seg button').forEach((b) =>
       b.addEventListener('click', () => set('theme', b.dataset.v)));
     document.getElementById('clock24').addEventListener('change', (e) => set('clock24', e.target.checked));
-    document.getElementById('showGreeting').addEventListener('change', (e) => set('showGreeting', e.target.checked));
     document.getElementById('newTabSuggestions').addEventListener('change', (e) => set('newTabSuggestions', e.target.checked));
     document.getElementById('searchEngine').addEventListener('change', (e) => set('searchEngine', e.target.value));
     document.getElementById('secondarySearchEngine').addEventListener('change', (e) => set('secondarySearchEngine', e.target.value));
