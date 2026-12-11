@@ -333,10 +333,6 @@ final class SplitPane: NSView {
     /// The left pane's toolbar starts right of the window's traffic lights when
     /// the sidebar is hidden and the lights sit over it.
     var clearsTrafficLights = false { didSet { needsLayout = true } }
-    /// A view floating above this pane's toolbar (the Aero button on the right
-    /// pane) that the address field must end before instead of running under.
-    weak var trailingObstacle: NSView? { didSet { needsLayout = true } }
-
     override init(frame: NSRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
@@ -419,7 +415,7 @@ final class SplitPane: NSView {
         clearsTrafficLights = isLeftPaneWithHiddenSidebar
     }
 
-    /// Measured from where the traffic lights and Aero button really are, not a
+    /// Measured from where the traffic lights really are, not a
     /// guessed constant, so the toolbar clears them at any sidebar state or
     /// pane width, and while the sidebar slides.
     override func layout() {
@@ -428,13 +424,7 @@ final class SplitPane: NSView {
             let lights = convert(host.convert(zoom.frame, to: nil), from: nil)
             lead = max(lead, lights.maxX + 14)
         }
-        var trail: CGFloat = -6
-        if let obstacle = trailingObstacle, !obstacle.isHidden, let host = obstacle.superview {
-            let box = convert(host.convert(obstacle.frame, to: nil), from: nil)
-            if box.minX < bounds.maxX && box.maxX > bounds.minX {
-                trail = min(trail, box.minX - bounds.maxX - 8)
-            }
-        }
+        let trail: CGFloat = -6
         if navLeadingC?.constant != lead { navLeadingC?.constant = lead }
         if addressTrailingC?.constant != trail { addressTrailingC?.constant = trail }
 

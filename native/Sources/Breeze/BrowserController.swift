@@ -40,7 +40,6 @@ private struct SiteFullscreenChromeState {
     let sidebarHidden: Bool
     let edgeHandleHidden: Bool
     let sidebarResizerHidden: Bool
-    let breezeCornerHidden: Bool
     let leftPaneHidden: Bool
     let rightPaneHidden: Bool
     let splitDividerHidden: Bool
@@ -274,9 +273,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     let suggestionsPopover = AddressSuggestionsPopover()
     let bookmarkBtn = HoverButton(symbol: "bookmark", size: 22, point: 12)
     let adblockModeBtn = HoverButton(symbol: "shield.slash", size: 22, point: 11)
-    let breezeCorner = NSButton()
-    /// 0 on the 44pt top bar; split view's pane toolbars sit 4pt lower.
-    var breezeCornerYC: NSLayoutConstraint!
     /// Split panes float with an even margin inside the window, so their rounded
     /// corners never butt against the window's own (differently rounded) corners.
     let splitOuterMargin: CGFloat = 6
@@ -344,7 +340,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
         sidebarLeft = sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 0)
         sidebarWidthC = sidebar.widthAnchor.constraint(equalToConstant: sidebarWidth)
-        topTrailC = addressWrap.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -54)
+        topTrailC = addressWrap.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8)
         topTrailC.isActive = true
 
         sidebarTopC = sidebar.topAnchor.constraint(equalTo: root.topAnchor)
@@ -393,17 +389,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             loadBarFill.topAnchor.constraint(equalTo: loadBar.topAnchor),
             loadBarFill.bottomAnchor.constraint(equalTo: loadBar.bottomAnchor),
             loadBarFillWidthC,
-        ])
-
-        // breeze corner mark — pinned top-right of the window
-        root.addSubview(breezeCorner)
-        breezeCornerYC = breezeCorner.centerYAnchor.constraint(equalTo: topBar.centerYAnchor)
-        breezeCorner.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            breezeCorner.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-            breezeCornerYC,
-            breezeCorner.widthAnchor.constraint(equalToConstant: 30),
-            breezeCorner.heightAnchor.constraint(equalToConstant: 30),
         ])
 
         // left-edge peek strip (on top, only live when the sidebar is hidden)
@@ -837,11 +822,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             addressWrap.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             addressWrap.heightAnchor.constraint(equalToConstant: 34),
         ])
-
-        breezeCorner.isBordered = false
-        breezeCorner.image = breezeLogo()
-        breezeCorner.imageScaling = .scaleProportionallyDown
-        breezeCorner.target = self; breezeCorner.action = #selector(openBrowserSettings)
     }
 
     func buildFindBar() {
@@ -1050,7 +1030,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             sidebarHidden: sidebar.isHidden,
             edgeHandleHidden: edgeHandle.isHidden,
             sidebarResizerHidden: sidebarResizer.isHidden,
-            breezeCornerHidden: breezeCorner.isHidden,
             leftPaneHidden: leftPane.isHidden,
             rightPaneHidden: rightPane.isHidden,
             splitDividerHidden: splitDivider.isHidden,
@@ -1065,7 +1044,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         sidebar.isHidden = true
         edgeHandle.isHidden = true
         sidebarResizer.isHidden = true
-        breezeCorner.isHidden = true
         webTrailC.constant = 0
 
         webLeadingC.isActive = false
@@ -1203,7 +1181,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             sidebar.isHidden = state.sidebarHidden
             edgeHandle.isHidden = state.edgeHandleHidden
             sidebarResizer.isHidden = state.sidebarResizerHidden
-            breezeCorner.isHidden = state.breezeCornerHidden
             leftPane.isHidden = state.leftPaneHidden
             rightPane.isHidden = state.rightPaneHidden
             splitDivider.isHidden = state.splitDividerHidden
@@ -1282,7 +1259,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
         splitLeftWidthC = nil
         guard let t = current else { return }
-        breezeCornerYC.constant = t.splitPartnerId != nil ? 4 : 0
 
         // Keep the current tab's WKWebView joined to this window even while a
         // native New Tab surface covers it. The remote WebKit renderer is
@@ -1338,8 +1314,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             rightPane.showsSidebarToggle = false
             leftPane.setLeftSpacingForTrafficLights(sidebarHidden)
             rightPane.setLeftSpacingForTrafficLights(false)
-            leftPane.trailingObstacle = nil
-            rightPane.trailingObstacle = breezeCorner
 
             splitDivider.layer?.backgroundColor = Theme.shared.palette.surfaceHover.cgColor
             [leftPane, splitDivider, rightPane].forEach {
@@ -3310,7 +3284,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func verifyChromeGeometry() {
         let wantTrail: CGFloat = 0
         if webTrailC.constant != wantTrail { webTrailC.constant = wantTrail }
-        let wantTop: CGFloat = -54
+        let wantTop: CGFloat = -8
         if topTrailC.constant != wantTop { topTrailC.constant = wantTop }
         if !peeking && !sidebarHidden {
             if webOverlayLeadingC.isActive { webOverlayLeadingC.isActive = false }
@@ -3501,7 +3475,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
 
-    @objc func openBrowserSettings() { openInternal(.settings) }
 
     @MainActor private func addReminder(label: String, minutes: Int) async throws {
         let text = String(label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
@@ -5305,7 +5278,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func applySettingsChange(changedKey: String? = nil) {
-        breezeCorner.toolTip = "Breeze Settings"
         applyThemeFromSettings()                  // posts Theme.didChange → chrome restyles
         if changedKey == nil || changedKey == "pinSize" {
             pinSize = PinSize(rawValue: Store.shared.string("pinSize")) ?? .large
@@ -5456,7 +5428,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         updateFindBarAppearance()
         adblockPill.layer?.backgroundColor = p.surface.cgColor
         adblockCount.textColor = p.textSoft
-        breezeCorner.image = breezeLogo()
         window.backgroundColor = p.bg
         root.needsDisplay = true
     }
