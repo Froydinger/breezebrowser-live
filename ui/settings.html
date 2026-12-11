@@ -371,27 +371,64 @@
     textarea { border-radius: 18px !important; }
   </style>
   <link rel="stylesheet" href="page-theme.css" />
+
+  <style>
+    html:not(.dark) .breeze-settings { --panel:#f9fbfc; --rail:#edf4f6; --text:#202c31; --text-soft:#52646c; --surface:#ffffff; --surface-active:#fff; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --nav-active:#104c57; --kbd:#eef5f7; background:var(--panel); }
+    html.dark .breeze-settings { --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
+    .breeze-settings #settings-nav { width:220px;padding:25px 16px;gap:4px;background:var(--rail) }
+    .breeze-settings .nav-brand { padding:2px 8px 14px;font-size:16px; }
+    .breeze-settings .brand-logo { border-radius:0;filter:none;width:30px;height:30px;flex-basis:30px; }
+    .breeze-settings .brand-logo img { filter:none; }
+    .breeze-settings .brand-logo::after { display:none }
+    .breeze-settings .settings-sidebar-search { position:relative;display:block;margin:0 0 13px; }
+    .settings-sidebar-search svg,#settings-nav button svg { width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0 }
+    .settings-sidebar-search svg { position:absolute;left:11px;top:10px;pointer-events:none;color:var(--text-soft) }
+    .breeze-settings #settings-search { background:color-mix(in srgb,var(--surface) 63%,var(--rail));padding:10px 10px 10px 35px;border-radius:14px; }
+    .breeze-settings #settings-nav button { display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:13px;color:var(--text); }
+    html .breeze-settings #settings-nav button.on { background:var(--selected);color:var(--nav-active);font-weight:650 }
+    .breeze-settings #settings-nav button:not(.on):hover {background:color-mix(in srgb,var(--selected) 52%,var(--rail)) }
+    .breeze-settings #settings-nav button.nav-danger {color:#a4242f!important;margin-top:8px}
+    html.dark .breeze-settings #settings-nav button.nav-danger {color:#f3a3a9!important}
+    .breeze-settings #settings-content { padding:0 clamp(21px,4vw,55px) 72px; }
+    .breeze-settings #settings-search-wrap { background:none;padding:0;position:static; }
+    .breeze-settings .sec-eyebrow { margin-top:32px }
+    .breeze-settings .card { border-radius:17px;box-shadow:none; }
+    .breeze-settings .row-hint { color:var(--text-soft) }
+    .breeze-settings section[data-sec="search"] {scroll-margin-top:12px}
+    .breeze-settings .sec-eyebrow:has(+section[data-sec="search"]) {visibility:hidden;}
+    .settings-section-title { margin:0 0 18px; }
+    .settings-section-title h2 { color:var(--text);font-size:clamp(26px,3.5vw,35px);letter-spacing:-.046em;line-height:1.05;text-transform:none;font-weight:700;margin:0 0 9px; }
+    .settings-section-title p { color:var(--text-soft);font-size:14px;line-height:1.45 }
+    .settings-provider { min-width:0;display:flex;align-items:center;gap:12px;justify-content:flex-end; }
+    .settings-provider select { max-width:100%;width:205px;border-radius:12px; }
+    .settings-keys { display:flex;align-items:center;gap:3px;min-width:100px;justify-content:flex-end;color:var(--text-soft);font-size:10px }
+    .settings-keys kbd { font:600 10px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--text);background:var(--kbd);border:1px solid var(--border);padding:3px 5px;border-radius:5px;white-space:nowrap }
+    .breeze-settings :focus-visible { outline:2px solid var(--accent);outline-offset:2px }
+    @media(max-width:940px){.settings-keys{display:none}}
+    @media(max-width:660px){.breeze-settings #settings-nav{width:158px;padding:18px 9px}.breeze-settings #settings-content{padding-right:15px;padding-left:15px} .settings-provider select{width:auto;min-width:0} .breeze-settings section[data-sec="search"] .row{flex-wrap:wrap}}
+    @media(prefers-reduced-motion:reduce){.breeze-settings #settings-content{animation:none;scroll-behavior:auto}}
+  </style>
 </head>
-<body>
+<body class="breeze-settings">
   <div id="settings-layout">
     <nav id="settings-nav">
       <div class="nav-brand">
-        <span class="brand-logo" aria-hidden="true"><img src="icon.png" alt="" draggable="false" /></span>
+        <span class="brand-logo" aria-hidden="true"><img src="settings-breeze-mark.svg" alt="" draggable="false" /></span>
         <span>Settings</span>
       </div>
-      <button data-jump="general" class="on">General</button>
-      <button data-jump="search">Search</button>
-      <button data-jump="tabs">Tabs</button>
-      <button data-jump="reminders">Reminders</button>
-      <button data-jump="cloud">Breeze Cloud</button>
-      <button data-jump="privacy">Privacy</button>
-      <button data-jump="sounds">Sounds</button>
-      <button data-jump="help">Help</button>
-      <button data-jump="danger" class="nav-danger">Danger Zone</button>
+      <label class="settings-sidebar-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.7"/><path d="m15 15 4.5 4.5"/></svg><input id="settings-search" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off" spellcheck="false" /></label>
+      <button data-jump="general" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.8 2.3-2 .9L5 5.7 3.6 8l1.6 1.8v2.4l-1.6 1.7L5 16.3l2.2-.5 2 .9.8 2.3h2.8l.8-2.3 2-.9 2.2.5 1.4-2.4-1.6-1.7V9.8L19.2 8l-1.4-2.3-2.2.5-2-.9-.8-2.3z" transform="translate(.6 1)"/></svg><span>General</span></button>
+      <button data-jump="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.7"/><path d="m15 15 4.5 4.5"/></svg><span>Search</span></button>
+      <button data-jump="tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="16" height="13" rx="2"/><path d="M3 16V6a2 2 0 0 1 2-2h10"/></svg><span>Tabs</span></button>
+      <button data-jump="reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14l-2-3V9a5 5 0 1 0-10 0v4zM10 20h4"/></svg><span>Reminders</span></button>
+      <button data-jump="cloud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12a3 3 0 1 0-.6-5.9 5.5 5.5 0 0 0-10.7 1A2.5 2.5 0 1 0 6 17z"/></svg><span>Breeze Cloud</span></button>
+      <button data-jump="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 3v5c0 4-2.8 7-7 10-4.2-3-7-6-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Privacy</span></button>
+      <button data-jump="sounds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H3v6h2l5 4zM14 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg><span>Sounds</span></button>
+      <button data-jump="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.5 10a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.8.7-.8 1.6m0 2h.01"/></svg><span>Help</span></button>
+      <button data-jump="danger" class="nav-danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3.5 20h17L12 4zm0 6v4m0 3h.01"/></svg><span>Danger Zone</span></button>
     </nav>
     <main id="settings-content">
     <div id="settings-search-wrap">
-      <input id="settings-search" type="search" placeholder="Search settings" autocomplete="off" spellcheck="false" />
       <div id="settings-noresults">No settings match that.</div>
     </div>
 
@@ -465,7 +502,8 @@
       </div>
     </section>
     <div class="sec-eyebrow">Search</div>
-    <section data-sec="search">
+    <section data-sec="search" aria-labelledby="search-page-title">
+      <div class="settings-section-title"><h2 id="search-page-title">Search</h2><p>Choose where Return and Shift + Return take you.</p></div>
       
       <div class="card">
         <div class="row">
@@ -473,7 +511,7 @@
             <label class="row-label" for="searchEngine">Primary search</label>
             <div class="row-hint">Return visits addresses or searches here.</div>
           </div>
-          <select id="searchEngine">
+          <div class="settings-provider"><select id="searchEngine">
             <option value="google">Google (default)</option>
             <option value="duckduckgo">DuckDuckGo</option>
             <option value="bing">Bing</option>
@@ -482,14 +520,14 @@
             <option value="chatgpt">ChatGPT</option>
             <option value="gemini">Gemini (preview)</option>
             <option value="google-ai-mode">Google AI Mode</option>
-          </select>
+          </select><span class="settings-keys" aria-hidden="true"><kbd>Return</kbd></span></div>
         </div>
         <div class="row">
           <div>
             <label class="row-label" for="secondarySearchEngine">Secondary search</label>
-            <div class="row-hint">Shift + Return uses this engine. Try ChatGPT for answers.</div>
+            <div class="row-hint">Shift + Return uses this engine. ChatGPT is optional.</div>
           </div>
-          <select id="secondarySearchEngine">
+          <div class="settings-provider"><select id="secondarySearchEngine">
             <option value="off">Same as primary</option>
             <option value="google">Google</option>
             <option value="duckduckgo">DuckDuckGo</option>
@@ -499,7 +537,7 @@
             <option value="chatgpt">ChatGPT (recommended)</option>
             <option value="gemini">Gemini (preview)</option>
             <option value="google-ai-mode">Google AI Mode</option>
-          </select>
+          </select><span class="settings-keys" aria-hidden="true"><kbd>Shift</kbd><span>+</span><kbd>Return</kbd></span></div>
         </div>
         <p class="row-hint search-note">Breeze sends only the submitted text directly to the selected provider, not the page or other tabs. AI destinations may require sign-in. Gemini is in preview and may open without your query.</p>
       </div>

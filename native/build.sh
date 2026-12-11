@@ -79,12 +79,13 @@ swiftc -O -whole-module-optimization Sources/Breeze/*.swift \
 
 # Bundle the app icon so breezeLogo() finds it via Bundle.main.image(forResource:"icon").
 cp ../icon.png "$APP/Contents/Resources/icon.png" 2>/dev/null || true
+cp Resources/BreezeDock.icns "$APP/Contents/Resources/BreezeDock.icns"
 # Bundle the internal HTML pages (settings, updates, history, bookmarks, …).
 mkdir -p "$APP/Contents/Resources/ui"
 for page in settings updates history bookmarks downloads passwords onboarding; do
   cp "../ui/$page.html" "$APP/Contents/Resources/ui/"
 done
-cp ../ui/icon.png ../ui/page-theme.css "$APP/Contents/Resources/ui/"
+cp ../ui/icon.png ../ui/settings-breeze-mark.svg ../ui/page-theme.css "$APP/Contents/Resources/ui/"
 # Bundle Breeze-owned interface sounds. Notification variants live at the
 # Resources root because UserNotifications resolves custom sounds there.
 mkdir -p "$APP/Contents/Resources/Sounds"
@@ -105,7 +106,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>6.5.2</string>
   <key>CFBundleExecutable</key><string>$APP_NAME</string>
 ${CLOUD_PLIST_KEYS}  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundleIconFile</key><string>BreezeDock</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>

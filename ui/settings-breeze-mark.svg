@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 340" width="340" height="340" role="img" aria-label="Breeze heart B">
+  <circle cx="170" cy="170" r="146" fill="#087E90"/>
+  <g transform="translate(170 166) scale(.84) translate(-170 -166)">
+    <path fill="#D5EEF1" d="M84 267C115 238 139 242 169 249C198 257 228 269 248 245C268 224 268 189 246 170C226 152 208 155 190 166C154 187 123 222 84 267Z"/>
+    <path fill="#F7FCFD" d="M84 267C95 226 100 177 109 134C118 88 143 64 178 63C216 61 244 89 239 120C235 146 214 165 187 184C147 213 111 239 84 267Z"/>
+  </g>
+</svg>
