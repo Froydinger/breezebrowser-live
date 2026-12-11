@@ -5,7 +5,7 @@
 import Cocoa
 import WebKit
 
-enum InternalPage: String {
+enum InternalPage: String, CaseIterable {
     case updates, settings, history, bookmarks, downloads, passwords, onboarding
 
     var file: String {
@@ -26,6 +26,35 @@ enum InternalPage: String {
         }
     }
 
+    /// Only recognized app-bundled pages have the native settings bridge.
+    static func bundledPage(at url: URL?) -> InternalPage? {
+        guard let url, url.isFileURL else { return nil }
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return allCases.first { page in
+            Bundle.main.resourceURL?.appendingPathComponent("ui/\(page.file)")
+                .standardizedFileURL.resolvingSymlinksInPath().path == path
+        }
+    }
+
+    private static let bundledPathsJSON: String = {
+        let paths = allCases.flatMap { page -> [String] in
+            guard let url = Bundle.main.resourceURL?.appendingPathComponent("ui/\(page.file)") else { return [] }
+            return [url.standardizedFileURL.path, url.standardizedFileURL.resolvingSymlinksInPath().path]
+        }
+        return String(decoding: (try? JSONEncoder().encode(paths)) ?? Data("[]".utf8), as: UTF8.self)
+    }()
+
+    static var bridgePageGuard: String {
+        """
+        if (location.protocol !== 'file:') return;
+        try { if (!\(bundledPathsJSON).includes(decodeURIComponent(location.pathname))) return; } catch (_) { return; }
+        """
+    }
+
+    static func guardedScript(_ body: String) -> String {
+        "(() => {\n\(bridgePageGuard)\n\(body)\n})();"
+    }
+
     /// Resolve the HTML file: bundled Resources/ui first, dev fallback to repo ui/.
     func fileURL() -> URL? {
         if let r = Bundle.main.resourceURL?.appendingPathComponent("ui/\(file)"),
@@ -44,7 +73,7 @@ enum InternalPage: String {
 /// evaluateJavaScript right after navigation commits.
 let breezeBridgeJS = """
 (function () {
-  if (location.protocol !== 'file:') return;
+  \(InternalPage.bridgePageGuard)
   window.__bzReq = {}; var __id = 0;
   window.__bzResolve = function (id, json) {
     var r = window.__bzReq[id]; if (r) { r(JSON.parse(json)); delete window.__bzReq[id]; }

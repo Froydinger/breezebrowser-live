@@ -7,7 +7,6 @@ import WebKit
 import UserNotifications
 import CoreImage
 import QuartzCore
-import CoreServices
 import CoreLocation
 
 let SIDEBAR_W: CGFloat = 200
@@ -2092,7 +2091,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             // dead-ended. The policy handler already upgrades every main-frame
             // http GET with exactly the same rules AND remembers the attempt, so
             // handing it the raw URL keeps the upgrade and gains the retry.
-            t.webView.load(URLRequest(url: raw))
+            if raw.isFileURL {
+                t.webView.loadFileURL(raw, allowingReadAccessTo: raw)
+            } else {
+                t.webView.load(URLRequest(url: raw))
+            }
         }
 
         showActive(); refreshSidebar()
@@ -3195,7 +3198,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// Friendly address for internal pages: file://…/ui/settings.html → breeze://settings
     func displayURL(_ wv: WKWebView) -> String {
         guard let u = wv.url else { return "" }
-        if u.isFileURL { return "breeze://" + u.deletingPathExtension().lastPathComponent }
+        if let page = InternalPage.bundledPage(at: u) { return "breeze://" + page.rawValue }
         return u.absoluteString
     }
 
@@ -4939,7 +4942,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             targetURL = url
         }
         // reuse an already-open internal tab for this page, else open a new one
-        if let i = tabs.firstIndex(where: { $0.webView.url?.lastPathComponent == page.file }) {
+        if let i = tabs.firstIndex(where: { InternalPage.bundledPage(at: $0.webView.url) == page }) {
             select(i)
             if let fragment {
                 tabs[i].webView.evaluateJavaScript("location.hash = \(("#" + fragment).debugDescription); window.dispatchEvent(new HashChangeEvent('hashchange'));", completionHandler: nil)
@@ -4953,7 +4956,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         t.webView.loadFileURL(targetURL, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
-    func isInternal(_ wv: WKWebView) -> Bool { wv.url?.isFileURL ?? false }
+    func isInternal(_ wv: WKWebView) -> Bool { InternalPage.bundledPage(at: wv.url) != nil }
 
     /// On the first launch after an update, auto-open What's New (gated on the
     /// stored lastSeenVersion, like the Electron build). Fresh installs don't pop
@@ -5026,17 +5029,17 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     /// Bake theme + settings into a freshly-loaded internal page.
-    func injectBridgeState(into wv: WKWebView) { wv.evaluateJavaScript(bridgeStateJS()) }
+    func injectBridgeState(into wv: WKWebView) { wv.evaluateJavaScript(InternalPage.guardedScript(bridgeStateJS())) }
 
     /// Push theme/settings changes to every open internal page.
     func broadcastToInternalPages() {
-        let js = bridgeStateJS()
+        let js = InternalPage.guardedScript(bridgeStateJS())
         for t in tabs where isInternal(t.webView) { t.webView.evaluateJavaScript(js) }
     }
 
     func broadcastCloudState() {
         let json = Store.json(BreezeCloud.shared.state())
-        let js = "if(window.__bzOnCloudState)window.__bzOnCloudState(\(json));"
+        let js = InternalPage.guardedScript("if(window.__bzOnCloudState)window.__bzOnCloudState(\(json));")
         for t in tabs where isInternal(t.webView) { t.webView.evaluateJavaScript(js) }
     }
 
@@ -5067,15 +5070,18 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         if message.name == "breezeMedia" {
             handleMedia(message); return
         }
-        guard let body = message.body as? [String: Any],
+        guard message.name == "breezeMsg",
+              message.frameInfo.isMainFrame,
+              let wv = message.webView,
+              isInternal(wv),
+              InternalPage.bundledPage(at: message.frameInfo.request.url) != nil,
+              let body = message.body as? [String: Any],
               let method = body["method"] as? String else { return }
         let args = body["args"] as? [String: Any] ?? [:]
         let id = body["id"] as? Int
-        let wv = message.webView
-
         func resolve(_ jsonValue: String) {
-            guard let id, let wv else { return }
-            wv.evaluateJavaScript("window.__bzResolve(\(id), \(jsonValue.debugDescription))")
+            guard let id else { return }
+            wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id), \(jsonValue.debugDescription))"))
         }
 
         switch method {
@@ -5083,7 +5089,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             Task { @MainActor [weak wv] in
                 let state = await BreezeCloud.shared.refreshState()
                 guard let id, let wv else { return }
-                _ = try? await wv.evaluateJavaScript("window.__bzResolve(\(id), \(Store.json(state).debugDescription))")
+                _ = try? await wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id), \(Store.json(state).debugDescription))"))
             }
         case "cloudSignUp", "cloudSignIn", "cloudGoogleSignIn", "cloudSetSyncPreference",
              "cloudSyncNow", "cloudSignOut", "cloudDeleteAccount", "cloudExport":
@@ -5129,12 +5135,12 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
                     var result: [String: Any] = ["ok": true, "state": account.state()]
                     if !messageText.isEmpty { result["message"] = messageText }
                     if let export { result["data"] = export }
-                    if let wv { _ = try? await wv.evaluateJavaScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))") }
+                    if let wv { _ = try? await wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))")) }
                     self?.broadcastCloudState()
                 } catch {
                     let result: [String: Any] = ["ok": false, "error": error.localizedDescription,
                                                  "state": BreezeCloud.shared.state()]
-                    if let wv { _ = try? await wv.evaluateJavaScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))") }
+                    if let wv { _ = try? await wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))")) }
                     self?.broadcastCloudState()
                 }
             }
@@ -5199,7 +5205,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             resolve(Store.json(rems))
         case "addReminder":
             guard !isPrivateWindow, !tabs.contains(where: { $0.webView === wv && $0.isPrivate }),
-                  wv?.url?.lastPathComponent == "settings.html",
+                  InternalPage.bundledPage(at: wv.url) == .settings,
                   let label = args["label"] as? String, let minutes = args["minutes"] as? Int else {
                 resolve(Store.json(["ok": false, "error": "Open Settings in a normal Breeze window."]))
                 return
@@ -5213,7 +5219,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
                 } catch {
                     result = ["ok": false, "error": error.localizedDescription]
                 }
-                _ = try? await wv.evaluateJavaScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))")
+                _ = try? await wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))"))
             }
         case "deleteReminder":
             if let id = args["id"] as? String {
@@ -5239,14 +5245,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             Store.shared.saveSettings(); Store.shared.savePins(); Store.shared.saveHistory(); Store.shared.saveBookmarks()
             pins = []; renderPins(); applySettingsChange(); resolve("{}")
         case "makeDefaultBrowser":
-            if let bid = Bundle.main.bundleIdentifier {
-                LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
-                _ = LSSetDefaultHandlerForURLScheme("http" as CFString, bid as CFString)
-                _ = LSSetDefaultHandlerForURLScheme("https" as CFString, bid as CFString)
-                resolve(isDefaultBrowser() ? "true" : "false")
-            } else {
-                resolve("false")
-            }
+            let settings = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!
+            resolve(NSWorkspace.shared.open(settings) ? "true" : "false")
         case "isDefaultBrowser":
             resolve(isDefaultBrowser() ? "true" : "false")
         case "openSystemPasswords":
@@ -5272,9 +5272,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     private func isDefaultBrowser() -> Bool {
         guard let bid = Bundle.main.bundleIdentifier else { return false }
-        let http = LSCopyDefaultHandlerForURLScheme("http" as CFString)?.takeRetainedValue() as String?
-        let https = LSCopyDefaultHandlerForURLScheme("https" as CFString)?.takeRetainedValue() as String?
-        return http == bid && https == bid
+        return ["http", "https"].allSatisfy { scheme in
+            guard let url = URL(string: "\(scheme)://example.com"),
+                  let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return false }
+            return Bundle(url: app)?.bundleIdentifier == bid
+        }
     }
 
     func applySettingsChange(changedKey: String? = nil) {

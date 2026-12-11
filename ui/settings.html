@@ -495,9 +495,9 @@
         <div class="row">
           <div>
             <div class="row-label">Default browser</div>
-            <div class="row-hint" id="default-hint">Links from other apps open in Breeze</div>
+            <div class="row-hint" id="default-hint">Choose Breeze in System Settings to open web links here.</div>
           </div>
-          <button class="seg" id="make-default" style="border:none;background:var(--accent);color:#fff;padding:8px 14px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer">Make default</button>
+          <button class="seg" id="make-default" style="border:none;background:var(--accent);color:#fff;padding:8px 14px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer">Open System Settings</button>
         </div>
       </div>
     </section>
@@ -1578,16 +1578,19 @@
     async function refreshDefault() {
       const isDef = await breezeInternal.isDefaultBrowser();
       const btn = document.getElementById('make-default');
-      btn.textContent = isDef ? 'Default ✓' : 'Make default';
+      btn.textContent = isDef ? 'Default ✓' : 'Open System Settings';
+      document.getElementById('default-hint').textContent = isDef
+        ? 'Breeze opens web links from other apps.'
+        : 'In Desktop & Dock, choose Breeze under Default web browser.';
       btn.disabled = isDef;
       btn.style.opacity = isDef ? '0.6' : '1';
     }
     refreshDefault();
-    document.getElementById('make-default').addEventListener('click', () => {
-      const btn = document.getElementById('make-default');
-      btn.disabled = true;
-      btn.textContent = 'Setting…';
-      breezeInternal.makeDefaultBrowser().then(refreshDefault);
+    window.addEventListener('focus', refreshDefault);
+    document.getElementById('make-default').addEventListener('click', async () => {
+      const opened = await breezeInternal.makeDefaultBrowser();
+      if (!opened) document.getElementById('default-hint').textContent =
+        'Open System Settings → Desktop & Dock → Default web browser, then choose Breeze.';
     });
   </script>
 </body>
