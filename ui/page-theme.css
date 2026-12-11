@@ -30,6 +30,7 @@ html body.breeze-utility {
   --utility-accent: #087987;
   --utility-danger: #a4242f;
   min-height: 100vh;
+  box-sizing: border-box;
   margin: 0;
   padding: 33px clamp(16px, 5vw, 54px) 64px;
   background: var(--utility-canvas);

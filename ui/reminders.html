@@ -63,6 +63,12 @@
   .entry span,.empty { color:var(--sub); font-size:12px; }
   .entry button { flex:none; color:var(--sub); font-size:12px; font-weight:600; }
   .empty { padding-top:4px; }
+  @media(max-width:320px) {
+    html.popup body { padding:11px; }
+    .popup .card { padding:11px; }
+    .popup .dial { margin-top:4px; }
+    .popup .list { margin-top:8px; }
+  }
   @media(min-width:560px) { html:not(.popup) .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:15px; } html:not(.popup) .list { margin-top:0; } }
   @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto; } }
 </style>
