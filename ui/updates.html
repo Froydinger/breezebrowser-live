@@ -101,6 +101,12 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.7', icon: 'shapes', title: 'Swipe through your browsing history', major: false, items: [
+        ['Two-finger navigation', 'Swipe left or right to go back or forward. Change it in Settings → Tabs & Performance without changing your Mac-wide preferences.'],
+        ['Set Breeze as your default', 'Use Make Default in Breeze Settings, or pick Breeze in macOS System Settings → Desktop & Dock.'],
+        ['A consistent look', 'Settings, History, Bookmarks, Downloads, Passwords and Reminders now share a cleaner layout that blends with the toolbar and sidebar. Onboarding follows the system appearance.'],
+        ['Clear data from History', 'Open the History menu to clear cached files, cookies or browsing history.']
+      ] },
       { v: '6.5.6', icon: 'shapes', title: 'Drag to set a reminder', major: false, items: [
         ['Minute-by-minute reminders', 'Drag the sidebar dial or use the arrow keys to pick any delay from 1 to 60 minutes. Use Custom time for longer reminders.'],
         ['Take your draft with you', 'Open the reminder in a tab without losing what you wrote or the time you picked.']
