@@ -273,7 +273,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     let address = NSTextField()
     let suggestionsPopover = AddressSuggestionsPopover()
     let bookmarkBtn = HoverButton(symbol: "bookmark", size: 22, point: 12)
-    let adblockModeBtn = HoverButton(symbol: "shield.slash", size: 22, point: 11)
+    let adblockModeBtn = HoverButton(symbol: "shield.slash", size: 22, point: 11, showsActiveBackground: false)
     /// Split panes float with an even margin inside the window, so their rounded
     /// corners never butt against the window's own (differently rounded) corners.
     let splitOuterMargin: CGFloat = 6

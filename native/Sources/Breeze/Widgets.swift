@@ -166,6 +166,7 @@ final class HoverButton: NSButton {
     var pointSize: CGFloat = 15
     var isOn = false { didSet { applyTheme() } }
     private var hovering = false
+    private let showsActiveBackground: Bool
     var onTap: (() -> Void)?
     private var widthC: NSLayoutConstraint!
     private var heightC: NSLayoutConstraint!
@@ -181,7 +182,8 @@ final class HoverButton: NSButton {
         applyTheme()
     }
 
-    init(symbol: String, size: CGFloat = 30, point: CGFloat = 15) {
+    init(symbol: String, size: CGFloat = 30, point: CGFloat = 15, showsActiveBackground: Bool = true) {
+        self.showsActiveBackground = showsActiveBackground
         super.init(frame: .zero)
         self.diameter = size; self.pointSize = point
         translatesAutoresizingMaskIntoConstraints = false
@@ -213,7 +215,7 @@ final class HoverButton: NSButton {
         let p = Theme.shared.palette
         let color = isOn ? p.accent : (hovering ? p.text : p.textSoft)
         image = tintedSymbol(symbol, point: pointSize, weight: symbolWeight, color: color)
-        layer?.backgroundColor = (isOn ? p.surfaceActive : (hovering ? p.surfaceHover : .clear)).cgColor
+        layer?.backgroundColor = ((isOn && showsActiveBackground) ? p.surfaceActive : (hovering ? p.surfaceHover : .clear)).cgColor
     }
 
     override func updateTrackingAreas() {
