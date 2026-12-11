@@ -96,3 +96,6 @@ html body.breeze-utility {
     linear-gradient(90deg,var(--breeze-chrome-edge),transparent 34px),
     var(--utility-canvas);
 }
+html.dark body.breeze-utility {
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,#0d1715 0%,#0b1412 28%,#050a09 67%,#010302 90%,#000 100%);
+}

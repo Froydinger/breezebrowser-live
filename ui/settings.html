@@ -377,6 +377,12 @@
     html:not(.dark) .breeze-settings { --breeze-chrome-edge:#fff; --panel:#f9fbfc; --rail:#edf4f6; --text:#202c31; --text-soft:#52646c; --surface:#ffffff; --surface-active:#fff; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --nav-active:#104c57; --kbd:#eef5f7; background:var(--panel); }
     html.dark .breeze-settings { --breeze-chrome-edge:#000; --default-button-text:#102226; --panel:#10191d; --rail:#152326; --text:#edf4f5; --text-soft:#b3c4c9; --surface:#182629; --surface-active:#203236; --border:#35494e; --accent:#81d9e0; --selected:#264548; --nav-active:#cef3f5; --kbd:#23373a; background:var(--panel); }
     .breeze-settings #settings-nav { width:220px;padding:25px 16px;gap:4px;border-right:0;background:linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),linear-gradient(90deg,var(--breeze-chrome-edge),var(--rail) 24px,var(--rail) 75%,var(--panel)); }
+    html.dark body.breeze-settings { background:#000; }
+    html.dark .breeze-settings #settings-layout {
+      background:radial-gradient(ellipse 50% 50% at 50% 50%,#0d1715 0%,#0b1412 28%,#050a09 67%,#010302 90%,#000 100%);
+    }
+    html.dark .breeze-settings #settings-nav,
+    html.dark .breeze-settings #settings-content { background:transparent; }
     .breeze-settings .nav-brand { padding:2px 8px 14px;font-size:16px; }
     .breeze-settings .brand-logo { border-radius:0;filter:none;width:30px;height:30px;flex-basis:30px; }
     .breeze-settings .brand-logo img { filter:none; }
