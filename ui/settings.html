@@ -420,7 +420,6 @@
       <button data-jump="general" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.8 2.3-2 .9L5 5.7 3.6 8l1.6 1.8v2.4l-1.6 1.7L5 16.3l2.2-.5 2 .9.8 2.3h2.8l.8-2.3 2-.9 2.2.5 1.4-2.4-1.6-1.7V9.8L19.2 8l-1.4-2.3-2.2.5-2-.9-.8-2.3z" transform="translate(.6 1)"/></svg><span>General</span></button>
       <button data-jump="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.7"/><path d="m15 15 4.5 4.5"/></svg><span>Search</span></button>
       <button data-jump="tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="16" height="13" rx="2"/><path d="M3 16V6a2 2 0 0 1 2-2h10"/></svg><span>Tabs</span></button>
-      <button data-jump="reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14l-2-3V9a5 5 0 1 0-10 0v4zM10 20h4"/></svg><span>Reminders</span></button>
       <button data-jump="cloud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12a3 3 0 1 0-.6-5.9 5.5 5.5 0 0 0-10.7 1A2.5 2.5 0 1 0 6 17z"/></svg><span>Breeze Cloud</span></button>
       <button data-jump="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 3v5c0 4-2.8 7-7 10-4.2-3-7-6-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Privacy</span></button>
       <button data-jump="sounds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H3v6h2l5 4zM14 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg><span>Sounds</span></button>
@@ -618,23 +617,6 @@
           <select id="restoreTabs" disabled>
             <option value="ask">Ask each time</option>
           </select>
-        </div>
-      </div>
-    </section>
-    <div class="sec-eyebrow">Reminders</div>
-    <section data-sec="reminders" id="reminders">
-      <h2>Reminders</h2>
-      <form class="card" id="reminder-form">
-        <div class="row">
-          <label>Reminder <input id="new-reminder-label" maxlength="160" required /></label>
-          <label>Minutes <input id="new-reminder-delay" type="number" value="20" min="1" max="10080" required /></label>
-          <button type="submit" class="dz-btn" id="add-reminder">Add reminder</button>
-        </div>
-        <p class="row-hint" id="new-reminder-status" role="status" style="margin:0 16px 12px"></p>
-      </form>
-      <div class="card" id="reminder-list">
-        <div class="row" id="reminder-empty">
-          <div class="row-hint">No active reminders.</div>
         </div>
       </div>
     </section>
@@ -1047,7 +1029,7 @@
     // Back-compat: other code (and the native bridge) still calls showTab(name).
     function showTab(name) {
       const alias = { ai: 'nav', browsing: 'tabs', notifications: 'sounds', plugins: 'nav',
-                      reminders: 'reminders', performance: 'tabs', system: 'general' };
+                      performance: 'tabs', system: 'general' };
       jumpTo(alias[name] || name);
     }
     document.querySelectorAll('#settings-nav button').forEach((b) =>
@@ -1150,7 +1132,6 @@
       set2('userName', settings.userName);
 
       renderPerms();
-      renderReminders();
     }
 
     // Per-site ad-block exceptions, set by the address-bar shield. Listed here so
@@ -1426,62 +1407,6 @@
       }
       renderNotifs();
     }
-
-    document.getElementById('reminder-form').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const input = document.getElementById('new-reminder-label');
-      const status = document.getElementById('new-reminder-status');
-      const button = document.getElementById('add-reminder');
-      button.disabled = true;
-      try {
-        const result = await breezeInternal.addReminder(input.value, Number(document.getElementById('new-reminder-delay').value));
-        status.textContent = result.ok ? 'Reminder set.' : result.error;
-        if (result.ok) input.value = '';
-      } catch {
-        status.textContent = 'Unable to set the reminder.';
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    // ----- active reminders -----
-    function fmtWhen(ts) {
-      const d = new Date(ts);
-      const now = new Date();
-      const opts = { hour: 'numeric', minute: '2-digit' };
-      const time = d.toLocaleTimeString([], opts);
-      if (d.toDateString() === now.toDateString()) return `today ${time}`;
-      const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
-      if (d.toDateString() === tomorrow.toDateString()) return `tomorrow ${time}`;
-      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ` ${time}`;
-    }
-    function renderReminders() {
-      const listEl = document.getElementById('reminder-list');
-      if (!listEl) return;
-      const rows = (settings.reminders || []).slice().sort((a, b) => a.fireAt - b.fireAt);
-      listEl.querySelectorAll('.reminder-row').forEach((el) => el.remove());
-      document.getElementById('reminder-empty').style.display = rows.length ? 'none' : '';
-      for (const r of rows) {
-        const el = document.createElement('div');
-        el.className = 'row reminder-row';
-        const left = document.createElement('div');
-        const label = document.createElement('div');
-        label.className = 'row-label';
-        label.textContent = r.label;
-        const hint = document.createElement('div');
-        hint.className = 'row-hint';
-        hint.textContent = '⏰ ' + fmtWhen(r.fireAt);
-        left.append(label, hint);
-        const rm = document.createElement('button');
-        rm.textContent = '✕';
-        rm.title = 'Cancel reminder';
-        rm.style.cssText = 'border:none;background:transparent;color:var(--text-soft);cursor:pointer;font-size:13px;padding:4px';
-        rm.addEventListener('click', () => { breezeInternal.deleteReminder(r.id); });
-        el.append(left, rm);
-        listEl.appendChild(el);
-      }
-    }
-    breezeInternal.onReminders((list) => { settings.reminders = list; renderReminders(); });
 
     // ----- live activity readout -----
     // Numbers are pushed by the native sampler (every 15s while Breeze is the

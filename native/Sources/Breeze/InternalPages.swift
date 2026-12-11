@@ -6,7 +6,7 @@ import Cocoa
 import WebKit
 
 enum InternalPage: String, CaseIterable {
-    case updates, settings, history, bookmarks, downloads, passwords, onboarding
+    case updates, settings, history, bookmarks, downloads, passwords, onboarding, reminders
 
     var file: String {
         switch self {
@@ -23,6 +23,7 @@ enum InternalPage: String, CaseIterable {
         case .downloads: return "Downloads"
         case .passwords: return "Passwords"
         case .onboarding: return "Welcome to Breeze"
+        case .reminders: return "Reminders"
         }
     }
 
@@ -116,6 +117,9 @@ let breezeBridgeJS = """
     addReminder: function (label, minutes) { return call('addReminder', { label: label, minutes: minutes }); },
     deleteReminder: function (id) { send('deleteReminder', { id: id }); },
     onReminders: function (cb) { window.__bzOnReminders = cb; },
+    remindersContext: function () { return call('remindersContext'); },
+    takeReminderDraft: function () { return call('takeReminderDraft'); },
+    openRemindersTab: function (draft) { send('openRemindersTab', draft); },
     clearBrowsingData: function (opts) { return call('clearBrowsingData', opts); },
     resetBrowser: function () { return call('resetBrowser'); },
     isDefaultBrowser: function () { return call('isDefaultBrowser'); },
@@ -149,3 +153,41 @@ let breezeBridgeJS = """
   };
 })();
 """
+
+/// Dedicated nonpersistent web view for the sidebar’s transient Reminders surface.
+final class ReminderPopoverPage: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    let popover = NSPopover()
+    let webView: WKWebView
+    var onMessage: ((WKUserContentController, WKScriptMessage) -> Void)?
+    private let url: URL
+
+    init(url: URL) {
+        self.url = url
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addUserScript(WKUserScript(source: breezeBridgeJS,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(BreezeScriptMessageRouter.shared, name: "breezeMsg")
+        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 358, height: 438), configuration: config)
+        super.init()
+        let viewController = NSViewController()
+        viewController.view = webView
+        popover.contentViewController = viewController
+        popover.contentSize = webView.frame.size
+        popover.behavior = .transient
+        popover.animates = true
+        webView.navigationDelegate = self
+        webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        onMessage?(controller, message)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let request = action.request.url
+        let isReminderPage = request?.isFileURL == true && request?.standardizedFileURL.path == url.standardizedFileURL.path
+        decisionHandler(isReminderPage && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+    }
+}

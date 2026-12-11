@@ -82,7 +82,7 @@ cp ../icon.png "$APP/Contents/Resources/icon.png" 2>/dev/null || true
 cp Resources/BreezeDock.icns "$APP/Contents/Resources/BreezeDock.icns"
 # Bundle the internal HTML pages (settings, updates, history, bookmarks, …).
 mkdir -p "$APP/Contents/Resources/ui"
-for page in settings updates history bookmarks downloads passwords onboarding; do
+for page in settings updates history bookmarks downloads passwords onboarding reminders; do
   cp "../ui/$page.html" "$APP/Contents/Resources/ui/"
 done
 cp ../ui/icon.png ../ui/settings-breeze-mark.svg ../ui/page-theme.css "$APP/Contents/Resources/ui/"

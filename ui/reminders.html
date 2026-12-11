@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<title>Reminders</title>
+<style>
+  :root { color-scheme: light; --bg:#f8f9fa; --card:#fff; --text:#202528; --sub:#546269; --line:#dce4e6; --active:#075963; --tint:#ddf3f4; --accent:#13808a; --strong:#075963; }
+  :root.dark { color-scheme:dark; --bg:#14191b; --card:#1c2326; --text:#f0f4f4; --sub:#a9b9ba; --line:#334246; --active:#8ce4e0; --tint:#183b3c; --accent:#67d4ce; --strong:#8ce4e0; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); margin:0; padding:46px 22px; font:14px -apple-system, BlinkMacSystemFont, sans-serif; }
+  html.popup body { padding:16px; }
+  main { max-width:660px; margin:auto; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:15px; }
+  h1,h2,p { margin:0; }
+  h1 { font-size:25px; font-weight:670; letter-spacing:-.034em; }
+  .popup h1 { font-size:18px; letter-spacing:-.02em; }
+  header p { color:var(--sub); margin-top:5px; }
+  .popup header p { display:none; }
+  h2 { font-size:13px; letter-spacing:.01em; }
+  .card { border:1px solid var(--line); background:var(--card); border-radius:16px; padding:14px; }
+  input,button { font:inherit; color:inherit; }
+  button { border:0; border-radius:9px; cursor:pointer; padding:7px 10px; background:transparent; }
+  button:hover { background:var(--tint); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .expand,.custom { color:var(--active); white-space:nowrap; font-size:12px; font-weight:650; }
+  label { display:block; font-weight:620; font-size:12px; }
+  input { width:100%; border:1px solid var(--line); border-radius:9px; padding:9px 10px; background:var(--bg); }
+  input::placeholder { color:var(--sub); }
+  #label { margin-top:5px; }
+  .dial { position:relative; width:212px; height:108px; margin:6px auto 2px; }
+  .dial svg { position:absolute; inset:0; width:212px; height:108px; pointer-events:none; }
+  .arc { fill:none; stroke:var(--line); stroke-width:4; stroke-linecap:round; }
+  .ticks { fill:var(--accent); opacity:.64; }
+  .preset { position:absolute; min-width:41px; height:30px; padding:4px 7px; font-size:12px; font-weight:670; }
+  .preset[value="5"] { left:0; bottom:11px; }
+  .preset[value="20"] { left:50%; top:0; transform:translateX(-50%); }
+  .preset[value="60"] { right:0; bottom:11px; }
+  .preset[aria-pressed="true"] { color:var(--active); background:var(--tint); box-shadow:0 0 0 1px var(--accent); }
+  .duration { position:absolute; top:49px; left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap; }
+  #duration { display:block; font-size:21px; font-weight:670; letter-spacing:-.04em; }
+  .duration small { color:var(--sub); font-size:11px; }
+  .actions { display:flex; justify-content:space-between; align-items:center; gap:9px; }
+  .primary { background:var(--strong); font-weight:670; color:var(--card); min-width:66px; }
+  .primary:hover { background:var(--accent); color:var(--card); }
+  .primary:disabled { opacity:.55; cursor:default; }
+  #custom-wrap { display:grid; grid-template-columns:auto minmax(0,100px); align-items:center; justify-content:center; gap:10px; margin-bottom:10px; }
+  #custom-wrap[hidden], [hidden] { display:none !important; }
+  #status { color:var(--sub); margin-top:7px; font-size:12px; }
+  #status:empty { display:none; }
+  .list { margin-top:14px; }
+  .list header { margin-bottom:4px; }
+  #entries { list-style:none; margin:0; padding:0; }
+  .entry { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); }
+  .entry div { min-width:0; }
+  .entry strong { overflow-wrap:anywhere; display:block; font-size:13px; }
+  .entry span,.empty { color:var(--sub); font-size:12px; }
+  .entry button { flex:none; color:var(--sub); font-size:12px; font-weight:600; }
+  .empty { padding-top:4px; }
+  @media(min-width:560px) { html:not(.popup) .layout { display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:15px; } html:not(.popup) .list { margin-top:0; } }
+  @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Reminders</h1><p>Give yourself a nudge without leaving Breeze.</p></div>
+    <button id="expand" type="button" class="expand" hidden>Open in Tab ↗</button>
+  </header>
+  <div class="layout">
+    <form id="composer" class="card">
+      <label for="label">What should Breeze remind you about?</label>
+      <input id="label" maxlength="160" placeholder="Write a reminder" required autocomplete="off">
+      <div class="dial" role="group" aria-label="Reminder delay presets">
+        <svg viewBox="0 0 212 108" aria-hidden="true"><path class="arc" d="M21 86A86 70 0 0 1 191 86"/><g class="ticks"><circle cx="49" cy="42" r="2"/><circle cx="75" cy="27" r="2"/><circle cx="137" cy="27" r="2"/><circle cx="163" cy="42" r="2"/></g></svg>
+        <button class="preset" type="button" value="5" aria-label="5 minutes" aria-pressed="false">5m</button>
+        <button class="preset" type="button" value="20" aria-label="20 minutes" aria-pressed="true">20m</button>
+        <button class="preset" type="button" value="60" aria-label="1 hour" aria-pressed="false">1h</button>
+        <div class="duration"><output id="duration">20 min</output><small>from now</small></div>
+      </div>
+      <div id="custom-wrap" hidden><label for="minutes">Delay in minutes</label><input id="minutes" type="number" min="1" max="10080" step="1" value="20" disabled></div>
+      <div class="actions">
+        <button type="button" class="custom" id="custom" aria-expanded="false" aria-controls="custom-wrap">Custom time</button>
+        <button type="submit" class="primary" id="set">Set</button>
+      </div>
+      <p id="status" role="status"></p>
+    </form>
+    <section class="card list" aria-labelledby="upcoming">
+      <header><h2 id="upcoming">Upcoming</h2></header>
+      <p class="empty" id="empty">No upcoming reminders.</p>
+      <ul id="entries"></ul>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const bridge = window.breezeInternal;
+  if (!bridge) return;
+  const byId = id => document.getElementById(id);
+  const input = byId('label'), form = byId('composer'), minutes = byId('minutes'),
+        custom = byId('custom'), expand = byId('expand'), set = byId('set'), status = byId('status');
+  const presets = [...document.querySelectorAll('.preset')];
+  let delay = '20', customMode = false, busy = false;
+  function theme(mode) { document.documentElement.classList.toggle('dark', mode === 'dark'); }
+  function update() {
+    presets.forEach(button => button.setAttribute('aria-pressed', String(!customMode && button.value === delay)));
+    custom.setAttribute('aria-expanded', String(customMode));
+    byId('custom-wrap').hidden = !customMode;
+    minutes.disabled = !customMode || busy;
+    const n = Number(delay);
+    byId('duration').textContent = !n ? 'Custom' : n < 60 ? n + ' min' : (Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + ' min' : ''));
+  }
+  presets.forEach(button => button.addEventListener('click', () => {
+    customMode = false; delay = button.value; minutes.value = delay; update();
+  }));
+  custom.addEventListener('click', () => {
+    customMode = !customMode;
+    if (!customMode && !presets.some(button => button.value === delay)) delay = '20';
+    minutes.value = delay; update();
+    if (customMode) { minutes.focus(); minutes.select(); }
+  });
+  minutes.addEventListener('input', () => { delay = minutes.value; update(); });
+  expand.addEventListener('click', () => bridge.openRemindersTab({label:input.value, minutes:delay, custom:customMode}));
+  async function applyDraft() {
+    const draft = await bridge.takeReminderDraft();
+    if (typeof draft.label !== 'string') return;
+    input.value = draft.label; delay = draft.minutes; minutes.value = delay; customMode = draft.custom; update();
+    input.focus();
+  }
+  window.__bzReminderDraftAvailable = applyDraft;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !input.value.trim()) { if (!busy) { status.textContent = 'Enter a reminder first.'; input.focus(); } return; }
+    busy = true; set.disabled = true; expand.disabled = true; input.readOnly = true; update();
+    try {
+      const result = await bridge.addReminder(input.value, Number(delay));
+      status.textContent = result.ok ? 'Reminder set.' : result.error;
+      if (result.ok) input.value = '';
+    } catch { status.textContent = 'Unable to set that reminder.'; }
+    finally { busy = false; set.disabled = false; expand.disabled = false; input.readOnly = false; update(); }
+  });
+  function render(rows) {
+    const list = byId('entries'); list.replaceChildren();
+    const live = (Array.isArray(rows) ? rows : []).filter(item => item.fireAt > Date.now()).sort((a,b) => a.fireAt - b.fireAt);
+    byId('empty').hidden = live.length !== 0;
+    for (const item of live) {
+      const li = document.createElement('li'); li.className = 'entry';
+      const text = document.createElement('div'), label = document.createElement('strong'), due = document.createElement('span');
+      label.textContent = item.label;
+      due.textContent = new Date(item.fireAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+      text.append(label, due);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Cancel';
+      remove.setAttribute('aria-label', 'Cancel reminder: ' + item.label);
+      remove.addEventListener('click', () => { bridge.deleteReminder(item.id); status.textContent = 'Reminder canceled.'; });
+      li.append(text, remove); list.append(li);
+    }
+  }
+  bridge.onTheme(theme); bridge.onReminders(render);
+  bridge.onSettings(settings => render(settings.reminders));
+  bridge.remindersContext().then(context => {
+    theme(context.theme);
+    if (context.popup) {
+      document.documentElement.classList.add('popup'); expand.hidden = false;
+      input.focus();
+    } else { applyDraft(); }
+    return bridge.getReminders();
+  }).then(render);
+})();
+</script>
+</body>
+</html>

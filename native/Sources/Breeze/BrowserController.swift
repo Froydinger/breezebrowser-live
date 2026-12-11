@@ -244,7 +244,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     var pinsTopC: NSLayoutConstraint!
     weak var themeButton: HoverButton?        // footer theme toggle; refreshed from every theme change
     var navLeadingC: NSLayoutConstraint!      // top-bar nav inset; shrinks in fullscreen (traffic lights hide until hover)
-    let remindersView = RemindersView()
+    private var reminderPopover: ReminderPopoverPage?
+    private var pendingReminderDraft: [String: Any]?
+    private weak var reminderDraftTarget: WKWebView?
     let activityBanner = ActivityBannerView()
     /// When the user dismissed the activity banner. We stay quiet for a while
     /// after — an offer declined and then immediately re-made is nagging, not
@@ -425,9 +427,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             self.setSidebarHidden(true); self.peeking = false
         }
 
-        remindersView.onCancelReminder = { [weak self] id in
-            self?.deleteReminderById(id)
-        }
         window.contentView = root
         
         window.makeKeyAndOrderFront(nil)
@@ -605,7 +604,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         nowPlaying.pipBtn.onTap = { [weak self] in self?.nowPlayingPip() }
         nowPlaying.backBtn.onTap = { [weak self] in self?.backToNowPlaying() }
         nowPlaying.dismissBtn.onTap = { [weak self] in self?.dismissNowPlaying() }
-        let bottomStack = NSStackView(views: [activityBanner, remindersView, nowPlaying, footer])
+        let bottomStack = NSStackView(views: [activityBanner, nowPlaying, footer])
         bottomStack.orientation = .vertical; bottomStack.spacing = 8; bottomStack.alignment = .leading
         bottomStack.translatesAutoresizingMaskIntoConstraints = false
         activityBanner.isHidden = true
@@ -615,7 +614,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             self?.activityBanner.isHidden = true
         }
         activityBanner.widthAnchor.constraint(equalTo: bottomStack.widthAnchor).isActive = true
-        remindersView.widthAnchor.constraint(equalTo: bottomStack.widthAnchor).isActive = true
         nowPlaying.widthAnchor.constraint(equalTo: bottomStack.widthAnchor).isActive = true
         footer.widthAnchor.constraint(equalTo: bottomStack.widthAnchor).isActive = true
 
@@ -693,11 +691,16 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             self?.cycleThemeSetting()
         }
         themeButton = theme
-        let tile = CommandTile(buttons: [settings, theme, history, bookmarks, dl])
-        tile.onTimeTap = { [weak self] in
-            // Reminders live in Settings.
-            self?.openInternal(.settings, fragment: "reminders")
+        let bell = HoverButton(symbol: "bell")
+        bell.toolTip = "Reminders"
+        bell.setAccessibilityLabel("Reminders")
+        bell.isHidden = isPrivateWindow
+        let tile = CommandTile(buttons: isPrivateWindow ? [settings, theme, history, bookmarks, dl] :
+                               [settings, theme, history, bookmarks, dl, bell])
+        bell.onTap = { [weak self, weak bell] in
+            if let bell { self?.showReminderPopover(from: bell) }
         }
+        tile.onTimeTap = bell.onTap
         tile.onDateTap = { [weak self] in
             guard let self else { return }
             self.openTab(url: self.searchURL(for: "today's news"))
@@ -1629,6 +1632,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func windowWillClose(_ notification: Notification) {
         if let win = notification.object as? NSWindow {
             if win === window {
+                reminderPopover?.popover.close()
                 beginWindowClosure()
                 for (_, w) in popupWindows {
                     w.close()
@@ -3505,7 +3509,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         Store.shared.settings["reminders"] = reminders
         Store.shared.saveSettings()
         broadcastToInternalPages()
-        updateRemindersSidebar()
     }
 
     func deleteReminderById(_ id: String) {
@@ -3515,12 +3518,40 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         Store.shared.saveSettings()
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
         broadcastToInternalPages()
-        updateRemindersSidebar()
     }
 
-    func updateRemindersSidebar() {
+    private func showReminderPopover(from anchor: NSView) {
+        guard !isPrivateWindow, current?.isPrivate != true,
+              let url = InternalPage.reminders.fileURL() else { return }
+        if let reminderPopover, reminderPopover.popover.isShown {
+            reminderPopover.popover.performClose(nil)
+            return
+        }
+        let page = ReminderPopoverPage(url: url)
+        page.onMessage = { [weak self] controller, message in
+            self?.userContentController(controller, didReceive: message)
+        }
+        reminderPopover = page
+        page.popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+    }
+
+    private func updateReminderPopover() {
+        let theme = effectiveTheme()
         let rems = Store.shared.settings["reminders"] as? [[String: Any]] ?? []
-        remindersView.update(rems)
+        reminderPopover?.webView.evaluateJavaScript("""
+            window.__bzOnTheme?.('\(theme)');
+            window.__bzOnReminders?.(\(Store.json(rems)));
+            """)
+    }
+
+    private func isTrustedReminderPage(_ message: WKScriptMessage) -> Bool {
+        guard message.frameInfo.isMainFrame, !isPrivateWindow, let wv = message.webView,
+              let actual = wv.url?.standardizedFileURL, let expected = InternalPage.reminders.fileURL()?.standardizedFileURL,
+              actual.isFileURL, actual.path == expected.path else { return false }
+        if wv === reminderPopover?.webView {
+            return current?.isPrivate != true && reminderPopover?.popover.isShown == true
+        }
+        return tabs.contains { $0.webView === wv && !$0.isPrivate }
     }
 
     private func initReminders() {
@@ -3545,7 +3576,6 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             Store.shared.settings["reminders"] = live
             Store.shared.saveSettings()
         }
-        updateRemindersSidebar()
     }
 
     func clearCurrentSiteCache(includingServiceWorkers: Bool = false) {
@@ -4933,6 +4963,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     // MARK: - Internal pages ------------------------------------------------
 
     func openInternal(_ page: InternalPage, fragment: String? = nil) {
+        if page == .reminders, isPrivateWindow || current?.isPrivate == true { return }
         guard let url = page.fileURL() else { NSSound.beep(); return }
         let targetURL: URL
         if let fragment, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
@@ -5035,6 +5066,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     func broadcastToInternalPages() {
         let js = InternalPage.guardedScript(bridgeStateJS())
         for t in tabs where isInternal(t.webView) { t.webView.evaluateJavaScript(js) }
+        updateReminderPopover()
     }
 
     func broadcastCloudState() {
@@ -5079,6 +5111,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
               let method = body["method"] as? String else { return }
         let args = body["args"] as? [String: Any] ?? [:]
         let id = body["id"] as? Int
+        if wv === reminderPopover?.webView,
+           !(["remindersContext", "getReminders", "addReminder", "deleteReminder", "openRemindersTab"].contains(method)) {
+            return
+        }
+
         func resolve(_ jsonValue: String) {
             guard let id else { return }
             wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id), \(jsonValue.debugDescription))"))
@@ -5200,14 +5237,36 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         case "freeUpMemory":
             let n = freeUpMemory(userInitiated: true)
             resolve(Store.json(["freed": n]))
+        case "remindersContext":
+            guard isTrustedReminderPage(message) else { resolve("{}"); return }
+            resolve(Store.json(["popup": wv === reminderPopover?.webView, "theme": effectiveTheme()]))
         case "getReminders":
+            guard isTrustedReminderPage(message) else { resolve("[]"); return }
             let rems = Store.shared.settings["reminders"] as? [[String: Any]] ?? []
             resolve(Store.json(rems))
+        case "openRemindersTab":
+            guard isTrustedReminderPage(message), wv === reminderPopover?.webView else { return }
+            let draft: [String: Any] = [
+                "label": String((args["label"] as? String ?? "").prefix(160)),
+                "minutes": String((args["minutes"] as? String ?? "20").prefix(5)),
+                "custom": args["custom"] as? Bool ?? false
+            ]
+            reminderPopover?.popover.performClose(nil)
+            openInternal(.reminders)
+            if let target = current?.webView {
+                pendingReminderDraft = draft
+                reminderDraftTarget = target
+                target.evaluateJavaScript("window.__bzReminderDraftAvailable?.()")
+            }
+        case "takeReminderDraft":
+            guard isTrustedReminderPage(message), wv === reminderDraftTarget else { resolve("{}"); return }
+            resolve(Store.json(pendingReminderDraft ?? [:]))
+            pendingReminderDraft = nil
+            reminderDraftTarget = nil
         case "addReminder":
-            guard !isPrivateWindow, !tabs.contains(where: { $0.webView === wv && $0.isPrivate }),
-                  InternalPage.bundledPage(at: wv.url) == .settings,
+            guard isTrustedReminderPage(message),
                   let label = args["label"] as? String, let minutes = args["minutes"] as? Int else {
-                resolve(Store.json(["ok": false, "error": "Open Settings in a normal Breeze window."]))
+                resolve(Store.json(["ok": false, "error": "Open Reminders in a normal Breeze window."]))
                 return
             }
             Task { @MainActor [weak self, weak wv] in
@@ -5222,6 +5281,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
                 _ = try? await wv.evaluateJavaScript(InternalPage.guardedScript("window.__bzResolve(\(id ?? 0), \(Store.json(result).debugDescription))"))
             }
         case "deleteReminder":
+            guard isTrustedReminderPage(message) else { return }
             if let id = args["id"] as? String {
                 deleteReminderById(id)
             }
