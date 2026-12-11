@@ -407,6 +407,38 @@
     @media(max-width:940px){.settings-keys{display:none}}
     @media(max-width:660px){.breeze-settings #settings-nav{width:158px;padding:18px 9px}.breeze-settings #settings-content{padding-right:15px;padding-left:15px} .settings-provider select{width:auto;min-width:0} .breeze-settings section[data-sec="search"] .row{flex-wrap:wrap}}
     @media(prefers-reduced-motion:reduce){.breeze-settings #settings-content{animation:none;scroll-behavior:auto}}
+
+    /* Shared layout for the scrollable Settings page. Keep the rail compact and
+       align every major section to one reading edge rather than window center. */
+    .breeze-settings #settings-nav{width:211px;padding:25px 15px;gap:4px}
+    .breeze-settings #settings-content{--settings-width:860px;--settings-inset:clamp(25px,3.2vw,54px);padding:33px var(--settings-inset) 76px}
+    .breeze-settings #settings-content > section:not([data-sec="reminders"]),
+    .breeze-settings #settings-content > p,
+    .breeze-settings #settings-search-wrap{width:100%;max-width:var(--settings-width);margin-left:0;margin-right:0}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]){scroll-margin-top:24px;margin-bottom:27px}
+    .breeze-settings #settings-content > section[aria-labelledby]:not(:first-of-type){margin-top:46px}
+    .breeze-settings #settings-content > section[aria-labelledby]:not(:first-of-type) .settings-section-title{padding-top:23px;border-top:1px solid var(--border)}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) > h2{font-size:14px;font-weight:680;letter-spacing:-.013em;text-transform:none;color:var(--text);margin-bottom:9px;padding-left:1px}
+    .breeze-settings .settings-section-title{margin:0 0 21px}
+    .breeze-settings .settings-section-title h2{font-size:clamp(28px,3vw,38px);font-weight:715;letter-spacing:-.057em;margin:0 0 7px}
+    .breeze-settings .settings-section-title p{font-size:14px;line-height:1.5}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .card{border:1px solid var(--border);border-radius:16px}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .card + .card{margin-top:11px}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .row{gap:15px;padding:13px 16px;min-height:55px}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .row-label{font-size:14px;font-weight:640}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .row-hint{font-size:12px;line-height:1.5}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .row > div:first-child{min-width:0}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) select:not(#adblockModeSelect){appearance:none;border:1px solid var(--border);border-radius:10px;min-height:36px;padding:7px 30px 7px 11px;background-color:var(--panel);background-position:right 10px center;background-size:13px;background-repeat:no-repeat;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23465f66' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");color:var(--text);font-size:13px;font-weight:520;cursor:pointer}
+    html.dark .breeze-settings #settings-content section:not([data-sec="reminders"]) select:not(#adblockModeSelect){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23c2d8da' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) select:disabled{cursor:default;opacity:.6}
+    .breeze-settings .settings-provider select{width:213px}
+    .breeze-settings .settings-provider .settings-keys{min-width:104px;flex:0 0 104px}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .seg button.on{background:var(--selected);color:var(--nav-active)!important}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .toggle input:not(:checked) + .knob{box-shadow:inset 0 0 0 1px var(--border)}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .toggle input:focus-visible + .knob{outline:2px solid var(--accent);outline-offset:3px}
+    .breeze-settings #settings-content section:not([data-sec="reminders"]) .toggle input:checked + .knob::before{box-shadow:0 1px 3px #15262c45}
+    @media(max-width:790px){.breeze-settings #settings-content{--settings-inset:24px}.breeze-settings .settings-provider select{width:195px}.breeze-settings .settings-provider .settings-keys{display:none}}
+    @media(max-width:660px){.breeze-settings #settings-nav{width:152px;padding:17px 9px}.breeze-settings #settings-content{--settings-inset:14px;padding-top:23px}.breeze-settings .settings-provider select{width:100%}.breeze-settings #settings-content section:not([data-sec="reminders"]) .row{padding:11px 12px;gap:9px}}
   </style>
 </head>
 <body class="breeze-settings">
@@ -431,8 +463,8 @@
       <div id="settings-noresults">No settings match that.</div>
     </div>
 
-    <div class="sec-eyebrow">General</div>
-    <section data-sec="general">
+    <section data-sec="general" aria-labelledby="general-page-title">
+      <header class="settings-section-title"><h2 id="general-page-title">General</h2><p>Make Breeze feel at home on your Mac.</p></header>
       <h2>Appearance</h2>
       <div class="card">
         <div class="row">
@@ -500,9 +532,8 @@
         </div>
       </div>
     </section>
-    <div class="sec-eyebrow">Search</div>
     <section data-sec="search" aria-labelledby="search-page-title">
-      <div class="settings-section-title"><h2 id="search-page-title">Search</h2><p>Choose where Return and Shift + Return take you.</p></div>
+      <header class="settings-section-title"><h2 id="search-page-title">Search</h2><p>Choose where Return and Shift + Return take you.</p></header>
       
       <div class="card">
         <div class="row">
@@ -541,8 +572,8 @@
         <p class="row-hint search-note">Breeze sends only the submitted text directly to the selected provider, not the page or other tabs. AI destinations may require sign-in. Gemini is in preview and may open without your query.</p>
       </div>
     </section>
-    <div class="sec-eyebrow">Tabs &amp; Performance</div>
-    <section data-sec="tabs">
+    <section data-sec="tabs" aria-labelledby="tabs-page-title">
+      <header class="settings-section-title"><h2 id="tabs-page-title">Tabs &amp; Performance</h2><p>Manage tab behavior, memory, and video playback.</p></header>
 
       <div class="card">
         <div class="row" style="flex-direction:column;align-items:flex-start">
@@ -620,8 +651,8 @@
         </div>
       </div>
     </section>
-    <div class="sec-eyebrow">Breeze Cloud</div>
-    <section data-sec="cloud" id="cloud-account-section">
+    <section data-sec="cloud" id="cloud-account-section" aria-labelledby="cloud-page-title">
+      <header class="settings-section-title"><h2 id="cloud-page-title">Breeze Cloud</h2><p>Choose what Breeze keeps in sync across devices.</p></header>
       <h2>Account &amp; Sync</h2>
       <p class="section-intro">Your account is optional. Signing in alone does not upload browser data; each sync category starts off and only syncs after you turn it on.</p>
       <div class="card" id="cloud-signed-out">
@@ -692,9 +723,8 @@
         </details>
       </div>
     </section>
-    <div class="sec-eyebrow">Privacy &amp; Security</div>
-    <section data-sec="privacy">
-      <h2>Privacy</h2>
+    <section data-sec="privacy" aria-labelledby="privacy-page-title">
+      <header class="settings-section-title"><h2 id="privacy-page-title">Privacy &amp; Security</h2><p>Manage what Breeze blocks, stores, and lets websites access.</p></header>
       <div class="card">
         <div class="row" id="passwords-row" style="cursor:pointer">
           <div>
@@ -753,8 +783,8 @@
     <p class="footer-note" data-sec="privacy">
       Password autofill uses Apple Passwords and iCloud Keychain.
     </p>
-    <div class="sec-eyebrow">Sounds &amp; Alerts</div>
-    <section data-sec="sounds">
+    <section data-sec="sounds" aria-labelledby="sounds-page-title">
+      <header class="settings-section-title"><h2 id="sounds-page-title">Sounds &amp; Alerts</h2><p>Set which actions make a sound and how loud they are.</p></header>
       
       <div class="card">
         <div class="row">
@@ -888,9 +918,9 @@
         </div>
       </div>
     </section>
-    <div class="sec-eyebrow">Help &amp; About</div>
-    <section data-sec="help">
-      <h2>Help &amp; FAQ</h2>
+    <section data-sec="help" aria-labelledby="help-page-title">
+      <header class="settings-section-title"><h2 id="help-page-title">Help &amp; About</h2><p>Find answers, shortcuts, and information about Breeze.</p></header>
+      <h2>Frequently asked questions</h2>
       <div class="card" style="margin-bottom:14px">
         <div class="row" id="whatsnew-row" style="cursor:pointer">
           <div>
@@ -923,8 +953,8 @@
         </details>
       </div>
     </section>
-    <div class="sec-eyebrow danger">Danger Zone</div>
-    <section data-sec="danger">
+    <section data-sec="danger" aria-labelledby="danger-page-title">
+      <header class="settings-section-title"><h2 id="danger-page-title">Danger Zone</h2><p>Reset Breeze or clear data saved on this Mac.</p></header>
       
       <div class="card">
         <div class="row" style="flex-direction:column;align-items:stretch;gap:12px">
