@@ -131,15 +131,15 @@ ${CLOUD_PLIST_KEYS}  <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSMicrophoneUsageDescription</key><string>Breeze needs microphone access when a website you choose asks to use your microphone.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Breeze needs location access when a website you choose asks to use your location.</string>
   <key>NSLocationUsageDescription</key><string>Breeze needs location access when a website you choose asks to use your location.</string>
-  <!-- Launch Services recognizes a default-browser candidate when the app
-       declares both web URL schemes and an HTML document viewer. -->
+  <!-- The macOS Default web browser picker requires HTML and XHTML support
+       in addition to HTTP and HTTPS. Keep both document types registered. -->
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
       <key>CFBundleTypeName</key><string>HTML Document</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
-      <key>LSItemContentTypes</key><array><string>public.html</string></array>
+      <key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array>
     </dict>
   </array>
   <key>CFBundleURLTypes</key>
