@@ -272,8 +272,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     let addressWrap = NSView()
     let address = NSTextField()
     let suggestionsPopover = AddressSuggestionsPopover()
-    let bookmarkBtn = HoverButton(symbol: "bookmark", size: 22, point: 12)
-    let adblockModeBtn = HoverButton(symbol: "shield.slash", size: 22, point: 11, showsActiveBackground: false)
+    let bookmarkBtn = HoverButton(symbol: "bookmark", size: 22, point: 14)
+    let adblockModeBtn = HoverButton(symbol: "shield.slash", size: 22, point: 13, showsActiveBackground: false)
     /// Split panes float with an even margin inside the window, so their rounded
     /// corners never butt against the window's own (differently rounded) corners.
     let splitOuterMargin: CGFloat = 6
@@ -790,15 +790,15 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         address.translatesAutoresizingMaskIntoConstraints = false
         address.delegate = self
         address.target = self; address.action = #selector(addressSubmit)
-        let clearc = HoverButton(symbol: "trash", size: 22, point: 11)
+        let clearc = HoverButton(symbol: "trash", size: 22, point: 13)
         clearc.onTap = { [weak self] in self?.clearCurrentSiteCache() }
         bookmarkBtn.onTap = { [weak self] in self?.toggleBookmark() }
         adblockModeBtn.onTap = { [weak self] in self?.toggleAdblockForCurrentSite() }
-        let share = HoverButton(symbol: "square.and.arrow.up", size: 22, point: 12)
+        let share = HoverButton(symbol: "square.and.arrow.up", size: 22, point: 14)
         share.onTap = { [weak self, weak share] in self?.shareCurrentPage(from: share) }
         addressWrap.addSubview(copylink); addressWrap.addSubview(address)
         addressWrap.addSubview(clearc); addressWrap.addSubview(bookmarkBtn); addressWrap.addSubview(adblockModeBtn); addressWrap.addSubview(share)
-        let actions = NSStackView(views: [clearc, bookmarkBtn, adblockModeBtn, share]); actions.spacing = 2
+        let actions = NSStackView(views: [clearc, bookmarkBtn, adblockModeBtn, share]); actions.spacing = 4
         actions.translatesAutoresizingMaskIntoConstraints = false
         addressWrap.addSubview(actions)
         NSLayoutConstraint.activate([
