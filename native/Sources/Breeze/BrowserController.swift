@@ -5249,6 +5249,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             let draft: [String: Any] = [
                 "label": String((args["label"] as? String ?? "").prefix(160)),
                 "minutes": String((args["minutes"] as? String ?? "20").prefix(5)),
+                "dialMinutes": min(60, max(1, Int(args["dialMinutes"] as? String ?? "") ?? 20)),
                 "custom": args["custom"] as? Bool ?? false
             ]
             reminderPopover?.popover.performClose(nil)

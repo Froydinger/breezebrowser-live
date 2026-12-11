@@ -29,15 +29,17 @@
   input { width:100%; border:1px solid var(--line); border-radius:9px; padding:9px 10px; background:var(--bg); }
   input::placeholder { color:var(--sub); }
   #label { margin-top:5px; }
-  .dial { position:relative; width:212px; height:108px; margin:6px auto 2px; }
-  .dial svg { position:absolute; inset:0; width:212px; height:108px; pointer-events:none; }
+  .dial { position:relative; width:232px; max-width:100%; height:115px; margin:8px auto 2px; border-radius:10px; }
+  .dial svg { position:absolute; width:100%; height:104px; inset:0; pointer-events:none; }
   .arc { fill:none; stroke:var(--line); stroke-width:4; stroke-linecap:round; }
-  .ticks { fill:var(--accent); opacity:.64; }
-  .preset { position:absolute; min-width:41px; height:30px; padding:4px 7px; font-size:12px; font-weight:670; }
-  .preset[value="5"] { left:0; bottom:11px; }
-  .preset[value="20"] { left:50%; top:0; transform:translateX(-50%); }
-  .preset[value="60"] { right:0; bottom:11px; }
-  .preset[aria-pressed="true"] { color:var(--active); background:var(--tint); box-shadow:0 0 0 1px var(--accent); }
+  .arc-fill { stroke:var(--accent); stroke-width:4; fill:none; stroke-linecap:round; }
+  .knob { fill:var(--card); stroke:var(--accent); stroke-width:3; }
+  .dial.custom-time .arc-fill, .dial.custom-time .knob { opacity:.42; }
+  .range-shell { position:absolute; inset:0; height:105px; cursor:ew-resize; touch-action:none; }
+  #dial-range { opacity:0; margin:0; width:100%; height:100%; padding:0; cursor:inherit; touch-action:none; display:block; }
+  .dial:has(#dial-range:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+  .dial-label { position:absolute; bottom:4px; color:var(--sub); font-size:11px; pointer-events:none; }
+  .dial-label.start { left:8%; } .dial-label.end { right:8%; }
   .duration { position:absolute; top:49px; left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap; }
   #duration { display:block; font-size:21px; font-weight:670; letter-spacing:-.04em; }
   .duration small { color:var(--sub); font-size:11px; }
@@ -72,12 +74,18 @@
     <form id="composer" class="card">
       <label for="label">What should Breeze remind you about?</label>
       <input id="label" maxlength="160" placeholder="Write a reminder" required autocomplete="off">
-      <div class="dial" role="group" aria-label="Reminder delay presets">
-        <svg viewBox="0 0 212 108" aria-hidden="true"><path class="arc" d="M21 86A86 70 0 0 1 191 86"/><g class="ticks"><circle cx="49" cy="42" r="2"/><circle cx="75" cy="27" r="2"/><circle cx="137" cy="27" r="2"/><circle cx="163" cy="42" r="2"/></g></svg>
-        <button class="preset" type="button" value="5" aria-label="5 minutes" aria-pressed="false">5m</button>
-        <button class="preset" type="button" value="20" aria-label="20 minutes" aria-pressed="true">20m</button>
-        <button class="preset" type="button" value="60" aria-label="1 hour" aria-pressed="false">1h</button>
-        <div class="duration"><output id="duration">20 min</output><small>from now</small></div>
+      <div class="dial" id="dial">
+        <svg id="dial-art" viewBox="0 0 232 104" preserveAspectRatio="none" aria-hidden="true">
+          <path class="arc" d="M21 89 A95 70 0 0 1 211 89"/>
+          <path class="arc-fill" id="arc-fill" pathLength="100" d="M21 89 A95 70 0 0 1 211 89"/>
+          <circle class="knob" id="knob" cx="0" cy="0" r="8"/>
+        </svg>
+        <div class="duration" aria-hidden="true"><span id="duration">20 min</span><small>from now</small></div>
+        <span class="dial-label start" aria-hidden="true">1m</span>
+        <span class="dial-label end" aria-hidden="true">1h</span>
+        <div class="range-shell">
+          <input id="dial-range" type="range" min="1" max="60" step="1" value="20" aria-label="Reminder delay" aria-valuetext="20 minutes">
+        </div>
       </div>
       <div id="custom-wrap" hidden><label for="minutes">Delay in minutes</label><input id="minutes" type="number" min="1" max="10080" step="1" value="20" disabled></div>
       <div class="actions">
@@ -100,32 +108,86 @@
   const byId = id => document.getElementById(id);
   const input = byId('label'), form = byId('composer'), minutes = byId('minutes'),
         custom = byId('custom'), expand = byId('expand'), set = byId('set'), status = byId('status');
-  const presets = [...document.querySelectorAll('.preset')];
-  let delay = '20', customMode = false, busy = false;
+  const range = byId('dial-range'), dial = byId('dial'), arc = byId('arc-fill'), knob = byId('knob');
+  let delay = '20', dialSelection = 20, customMode = false, busy = false, pointerId = null;
+  function onDial(value) {
+    return Math.min(60, Math.max(1, Math.round(value)));
+  }
   function theme(mode) { document.documentElement.classList.toggle('dark', mode === 'dark'); }
   function update() {
-    presets.forEach(button => button.setAttribute('aria-pressed', String(!customMode && button.value === delay)));
+    range.value = String(dialSelection);
+    range.disabled = busy;
+    range.setAttribute('aria-valuetext', dialSelection === 1 ? '1 minute' : dialSelection + ' minutes');
+    dial.classList.toggle('custom-time', customMode);
+    const x = (dialSelection - 1) / 59;
+    const angle = Math.acos(1 - 2 * x);
+    const targetX = 21 + 190 * x;
+    const targetY = 89 - 70 * Math.sin(angle);
+    knob.setAttribute('cx', targetX);
+    knob.setAttribute('cy', targetY);
+    // Elliptical arc length differs from its angle; match the fill to the knob.
+    const length = arc.getTotalLength();
+    let lo = 0, hi = length;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) / 2;
+      if (arc.getPointAtLength(mid).x < targetX) lo = mid; else hi = mid;
+    }
+    arc.style.strokeDasharray = ((lo + hi) / 2 / length * 100) + ' 100';
     custom.setAttribute('aria-expanded', String(customMode));
     byId('custom-wrap').hidden = !customMode;
     minutes.disabled = !customMode || busy;
     const n = Number(delay);
     byId('duration').textContent = !n ? 'Custom' : n < 60 ? n + ' min' : (Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + ' min' : ''));
   }
-  presets.forEach(button => button.addEventListener('click', () => {
-    customMode = false; delay = button.value; minutes.value = delay; update();
-  }));
+  function setDial(value) {
+    dialSelection = onDial(value);
+    customMode = false; delay = String(dialSelection); minutes.value = delay; update();
+  }
+  function slidePointer(event) {
+    const bounds = range.getBoundingClientRect();
+    if (!bounds.width) return;
+    const x = (event.clientX - bounds.left) * 232 / bounds.width;
+    setDial(1 + (x - 21) / 190 * 59);
+  }
+  range.addEventListener('pointerdown', event => {
+    if (busy || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault(); range.focus({preventScroll:true});
+    pointerId = event.pointerId;
+    if (event.isTrusted) range.setPointerCapture(pointerId);
+    slidePointer(event);
+  });
+  range.addEventListener('pointermove', event => {
+    if (!busy && event.pointerId === pointerId) slidePointer(event);
+  });
+  range.addEventListener('pointerup', event => {
+    if (event.pointerId !== pointerId) return;
+    if (!busy) slidePointer(event);
+    pointerId = null;
+  });
+  for (const eventName of ['pointercancel','lostpointercapture']) range.addEventListener(eventName, event => {
+    if (event.pointerId === pointerId) pointerId = null;
+  });
+  range.addEventListener('keydown', event => {
+    const key = event.key;
+    if (!['ArrowLeft','ArrowDown','ArrowRight','ArrowUp','Home','End'].includes(key)) return;
+    event.preventDefault();
+    const next = key === 'Home' ? 1 : key === 'End' ? 60 : dialSelection + (key === 'ArrowLeft' || key === 'ArrowDown' ? -1 : 1);
+    setDial(next);
+  });
+  range.addEventListener('input', () => setDial(Number(range.value)));
   custom.addEventListener('click', () => {
     customMode = !customMode;
-    if (!customMode && !presets.some(button => button.value === delay)) delay = '20';
+    if (!customMode) delay = String(dialSelection);
     minutes.value = delay; update();
     if (customMode) { minutes.focus(); minutes.select(); }
   });
   minutes.addEventListener('input', () => { delay = minutes.value; update(); });
-  expand.addEventListener('click', () => bridge.openRemindersTab({label:input.value, minutes:delay, custom:customMode}));
+  expand.addEventListener('click', () => bridge.openRemindersTab({label:input.value, minutes:delay, dialMinutes:String(dialSelection), custom:customMode}));
   async function applyDraft() {
     const draft = await bridge.takeReminderDraft();
     if (typeof draft.label !== 'string') return;
-    input.value = draft.label; delay = draft.minutes; minutes.value = delay; customMode = draft.custom; update();
+    input.value = draft.label; delay = draft.minutes; minutes.value = delay; customMode = draft.custom;
+    dialSelection = onDial(Number(draft.dialMinutes || (customMode ? 20 : delay)) || 20); update();
     input.focus();
   }
   window.__bzReminderDraftAvailable = applyDraft;
@@ -156,6 +218,7 @@
       li.append(text, remove); list.append(li);
     }
   }
+  update();
   bridge.onTheme(theme); bridge.onReminders(render);
   bridge.onSettings(settings => render(settings.reminders));
   bridge.remindersContext().then(context => {
