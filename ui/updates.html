@@ -227,6 +227,10 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.6', icon: 'shapes', title: 'Drag to set a reminder', major: false, items: [
+        ['Minute-by-minute reminders', 'Drag the sidebar dial or use the arrow keys to pick any delay from 1 to 60 minutes. Use Custom time for longer reminders.'],
+        ['Take your draft with you', 'Open the reminder in a tab without losing what you wrote or the time you picked.']
+      ] },
       { v: '6.5.5', icon: 'shapes', title: 'A better Settings page and reminders within reach', major: false, items: [
         ['Choose Breeze in macOS', 'Breeze now appears in the Default web browser menu in System Settings → Desktop & Dock.'],
         ['Reminders in the sidebar', 'Set a reminder with the new dial, or open it in a full tab without losing your draft.'],
