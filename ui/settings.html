@@ -650,6 +650,16 @@
         </div>
         <div class="row">
           <div>
+            <label class="row-label" for="swipePageNavigation">Swipe to navigate</label>
+            <div class="row-hint">Pull with two fingers at a page edge to go back or forward in Breeze.</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="swipePageNavigation" aria-label="Swipe to navigate" />
+            <span class="knob"></span>
+          </label>
+        </div>
+        <div class="row">
+          <div>
             <div class="row-label">Reopen tabs on launch</div>
             <div class="row-hint">Ask before restoring saved tabs, including after updates</div>
           </div>
@@ -1150,6 +1160,7 @@
       renderAdblockExceptions();
       document.getElementById('autoPip').checked = settings.autoPip !== false;
       document.getElementById('keepPinnedAppsAwake').checked = settings.keepPinnedAppsAwake !== false;
+      document.getElementById('swipePageNavigation').checked = settings.swipePageNavigation !== false;
       document.getElementById('restoreTabs').value = 'ask';
       // Don't overwrite input while it is being edited.
       const ae = document.activeElement;
@@ -1345,6 +1356,7 @@
     document.getElementById('maxLiveTabs').addEventListener('change', (e) => set('maxLiveTabs', Number(e.target.value)));
     document.getElementById('autoPip').addEventListener('change', (e) => set('autoPip', e.target.checked));
     document.getElementById('keepPinnedAppsAwake').addEventListener('change', (e) => set('keepPinnedAppsAwake', e.target.checked));
+    document.getElementById('swipePageNavigation').addEventListener('change', (e) => set('swipePageNavigation', e.target.checked));
     document.getElementById('whatsnew-row').addEventListener('click', () => { location.href = 'updates.html'; });
     document.getElementById('restoreTabs').addEventListener('change', (e) => set('restoreTabs', e.target.value));
     document.getElementById('passwords-row').addEventListener('click', () => { location.href = 'passwords.html'; });

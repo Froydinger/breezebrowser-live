@@ -55,6 +55,7 @@ final class Store {
         "browserSoundVolume": 10,
         "updateSounds": true,
         "autoPip": true,
+        "swipePageNavigation": true,
         "keepPinnedAppsAwake": true,
         "restoreTabs": "ask",      // "ask" | "always" | "never" - read as a String
         "webNotifications": true,

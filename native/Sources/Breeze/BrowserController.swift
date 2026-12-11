@@ -5392,6 +5392,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func applySettingsChange(changedKey: String? = nil) {
+        if changedKey == nil || changedKey == "swipePageNavigation" {
+            let enabled = Store.shared.settings["swipePageNavigation"] as? Bool ?? true
+            let browsers = (NSApp.delegate as? AppDelegate)?.browsers ?? []
+            for browser in [self] + browsers.filter({ $0 !== self }) {
+                for tab in browser.tabs { tab.webView.allowsBackForwardNavigationGestures = enabled }
+                if browser !== self { browser.broadcastToInternalPages() }
+            }
+        }
         applyThemeFromSettings()                  // posts Theme.didChange → chrome restyles
         if changedKey == nil || changedKey == "pinSize" {
             pinSize = PinSize(rawValue: Store.shared.string("pinSize")) ?? .large

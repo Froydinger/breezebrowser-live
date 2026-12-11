@@ -940,7 +940,7 @@ final class Tab {
         if #available(macOS 13.3, iOS 16.4, *) {
             webView.isInspectable = true
         }
-        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsBackForwardNavigationGestures = Store.shared.settings["swipePageNavigation"] as? Bool ?? true
         webView.allowsMagnification = true
         webView.translatesAutoresizingMaskIntoConstraints = false
         // WKWebView owns its compositor layers. Forcing a host-created layer here

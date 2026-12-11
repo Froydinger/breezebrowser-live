@@ -246,6 +246,14 @@ func mi(_ title: String, _ sel: Selector, _ key: String = "",
     return item
 }
 
+// AppKit caches its swipe preference. Set it for this process before AppKit
+// starts; never write the global Trackpad preference. WebKit still owns the
+// gesture, including scroll-vs-navigation arbitration and the pull animation.
+let processDefaults = UserDefaults.standard
+var launchPreferences = processDefaults.volatileDomain(forName: UserDefaults.argumentDomain)
+launchPreferences["AppleEnableSwipeNavigateWithScrolls"] = true
+processDefaults.setVolatileDomain(launchPreferences, forName: UserDefaults.argumentDomain)
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
