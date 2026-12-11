@@ -227,6 +227,10 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.3', icon: 'shapes', title: 'A clearer Settings sidebar', major: false, items: [
+        ['Find settings more easily', 'Settings has a rounded sidebar, a search field within reach and a clearer selected section in Light mode. Search settings still work the same way.'],
+        ['A new Dock icon', 'Breeze has a flat teal icon with a simpler mark.']
+      ] },
       { v: '6.5.2', icon: 'search-check', title: 'Spectra Search is optional', major: false, items: [
         ['Choose Spectra if you want', 'Choose Spectra Search for Return or Shift + Return under Settings → Search. Spectra opens as a website without a Spectra account. Google stays the default, and existing search choices stay as they are.']
       ] },
