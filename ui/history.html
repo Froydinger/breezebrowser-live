@@ -9,13 +9,13 @@
     html:not(.dark) body.history-page { --panel:#f9fbfc; --surface:#fff; --text:#202c31; --muted:#52646c; --border:#d5e1e5; --accent:#087987; --selected:#d6eef1; --danger:#a4242f; --danger-bg:#b02a37; --shadow:#104c5718; }
     html.dark body.history-page { --panel:#10191d; --surface:#182629; --text:#edf4f5; --muted:#b3c4c9; --border:#35494e; --accent:#81d9e0; --selected:#264548; --danger:#f3a3a9; --danger-bg:#b02a37; --shadow:#0005; }
     * { box-sizing:border-box; }
-    html body.history-page { margin:0; background:var(--panel); color:var(--text); font:14px -apple-system,BlinkMacSystemFont,sans-serif; }
-    main { width:min(100%,860px); margin:0 auto; padding:48px clamp(18px,5vw,46px) 48px; }
-    header { display:flex; gap:16px; align-items:flex-end; justify-content:space-between; margin-bottom:22px; }
+    html body.breeze-utility.history-page {
+      min-height:100vh;
+      background-attachment:fixed;
+      background-repeat:no-repeat;
+    }
+    .history-page .utility-heading { display:flex; gap:16px; align-items:flex-end; justify-content:space-between; }
     .heading { min-width:0; }
-    .eyebrow { margin:0 0 8px; color:var(--accent); font-size:11px; font-weight:730; letter-spacing:.11em; text-transform:uppercase; }
-    h1 { margin:0; font-size:clamp(30px,5vw,40px); letter-spacing:-.04em; line-height:1.08; }
-    .subtitle { color:var(--muted); margin:7px 0 0; line-height:1.45; }
     button, input { font:inherit; }
     button { cursor:pointer; }
     button:disabled { cursor:default; opacity:.55; }
@@ -64,18 +64,13 @@
     .pill.danger { border-color:transparent; color:#fff; background:var(--danger-bg); }
     .pill.danger:hover:not(:disabled) { filter:brightness(1.12); }
     #clear-error { color:var(--danger); margin:12px 0 0; }
-      html body.history-page { --breeze-chrome-edge:#fff; background:
-      linear-gradient(180deg,var(--breeze-chrome-edge),transparent 38px),
-      linear-gradient(90deg,var(--breeze-chrome-edge),transparent 34px),var(--panel); }
-    html.dark body.history-page { --breeze-chrome-edge:#000;
-      background:radial-gradient(ellipse 50% 50% at 50% 50%,#0d1715 0%,#0b1412 28%,#050a09 67%,#010302 90%,#000 100%); }
-</style>
+  </style>
 </head>
-<body class="history-page">
-  <main>
-    <header>
+<body class="breeze-utility history-page">
+  <main class="utility-wrap">
+    <header class="utility-heading">
       <div class="heading">
-        <p class="eyebrow">Breeze</p>
+        <div class="utility-eyebrow"><img src="settings-breeze-mark.svg" alt="" aria-hidden="true">Breeze</div>
         <h1>History</h1>
         <p class="subtitle">Find a page you visited before.</p>
       </div>

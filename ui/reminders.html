@@ -11,15 +11,20 @@
   * { box-sizing:border-box; }
   body { background:var(--bg); color:var(--text); margin:0; padding:33px clamp(16px,5vw,54px) 64px; font:14px -apple-system, BlinkMacSystemFont, sans-serif; }
   html.popup body { padding:14px; }
-  main { max-width:860px; margin:auto; }
+  main { width:min(860px,100%); min-width:0; margin:auto; }
+  html:not(.popup) body { min-height:100vh; }
+  html.dark:not(.popup) body {
+    background:radial-gradient(ellipse 50% 50% at 50% 50%,#0d1715 0%,#0b1412 28%,#050a09 67%,#010302 90%,#000 100%) fixed no-repeat #000;
+  }
   header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:19px; }
   h1,h2,p { margin:0; }
   h1 { font-size:clamp(28px,3.7vw,38px); font-weight:715; letter-spacing:-.057em; line-height:1.08; }
   .popup h1 { font-size:21px; letter-spacing:-.045em; }
   .popup main > header { margin-bottom:11px; }
-  .eyebrow { color:var(--active); font-size:11px; font-weight:680; letter-spacing:.045em; margin-bottom:8px; }
+  .eyebrow { display:flex; align-items:center; gap:6px; color:var(--active); font-size:11px; font-weight:680; letter-spacing:.045em; margin-bottom:8px; }
+  .eyebrow svg { width:22px; height:22px; display:block; }
   .popup .eyebrow { display:none; }
-  header p { color:var(--sub); margin-top:5px; }
+  header p { color:var(--sub); margin-top:7px; line-height:1.5; }
   .popup header p { display:none; }
   h2 { font-size:13px; letter-spacing:.01em; }
   .card { border:1px solid var(--line); background:var(--card); border-radius:16px; padding:14px; }
@@ -76,7 +81,13 @@
 <body>
 <main>
   <header>
-    <div><div class="eyebrow">Breeze</div><h1>Reminders</h1><p>Give yourself a nudge without leaving Breeze.</p></div>
+    <div><div class="eyebrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 340" aria-hidden="true">
+  <circle cx="170" cy="170" r="146" fill="#087E90"/>
+  <g transform="translate(170 166) scale(.84) translate(-170 -166)">
+    <path fill="#D5EEF1" d="M84 267C115 238 139 242 169 249C198 257 228 269 248 245C268 224 268 189 246 170C226 152 208 155 190 166C154 187 123 222 84 267Z"/>
+    <path fill="#F7FCFD" d="M84 267C95 226 100 177 109 134C118 88 143 64 178 63C216 61 244 89 239 120C235 146 214 165 187 184C147 213 111 239 84 267Z"/>
+  </g>
+</svg>Breeze</div><h1>Reminders</h1><p>Give yourself a nudge without leaving Breeze.</p></div>
     <button id="expand" type="button" class="expand" hidden>Open in Tab ↗</button>
   </header>
   <div class="layout">
