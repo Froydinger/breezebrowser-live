@@ -2,153 +2,48 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Bookmarks</title>
   <style>
-    :root {
-      --text: #2a2a2e;
-      --text-soft: rgba(42, 42, 46, 0.5);
-      --surface: rgba(255, 255, 255, 0.65);
-      --surface-hover: rgba(255, 255, 255, 0.9);
-      --accent: #3aa6b9;
-      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+.bookmarks-page #search {
+      flex: 1 1 180px; min-width: 0; height: 38px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid var(--utility-line); background: var(--utility-card);
+      color: var(--utility-text); font: inherit;
     }
-
-    html.dark {
-      --text: #ececf0;
-      --text-soft: rgba(236, 236, 240, 0.45);
-      --surface: rgba(255, 255, 255, 0.06);
-      --surface-hover: rgba(255, 255, 255, 0.1);
-    }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    body {
-      min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: linear-gradient(160deg, #faf8f5 0%, #f1ede7 60%, #ece6dd 100%);
-      color: var(--text);
-      padding: 56px 24px;
-      display: flex;
-      justify-content: center;
-      transition: background 0.4s var(--ease);
-    }
-
-    html.dark body {
-      background: linear-gradient(160deg, #1c1c24 0%, #15151b 60%, #131318 100%);
-    }
-
-    main { width: min(680px, 100%); animation: rise 0.5s var(--ease); }
-
-    @keyframes rise {
-      from { opacity: 0; transform: translateY(12px); }
-      to   { opacity: 1; transform: none; }
-    }
-
-    h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 4px; }
-    .subtitle { color: var(--text-soft); font-size: 14px; margin-bottom: 28px; }
-
-    #search {
-      width: 100%;
-      height: 44px;
-      border: none;
-      outline: none;
-      border-radius: 12px;
-      padding: 0 18px;
-      font-size: 14px;
-      font-family: inherit;
-      color: var(--text);
-      background: var(--surface);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-      margin-bottom: 20px;
-      transition: box-shadow 0.2s var(--ease);
-    }
-
-    #search:focus {
-      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 40%, transparent);
-    }
-
-    #search::placeholder { color: var(--text-soft); }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 10px;
-    }
-
-    .bm {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      background: var(--surface);
-      border-radius: 14px;
-      padding: 14px 16px;
-      cursor: pointer;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-      transition: background 0.15s var(--ease), transform 0.15s var(--ease);
-      animation: rise 0.3s var(--ease);
-    }
-
-    .bm:hover { background: var(--surface-hover); transform: translateY(-1px); }
-
-    .bm img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; }
-
-    .bm .t { flex: 1; min-width: 0; }
-
-    .bm .title {
-      font-size: 13.5px;
-      font-weight: 500;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .bm .url {
-      font-size: 11.5px;
-      color: var(--text-soft);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
-    }
-
-    .bm .del {
-      border: none;
-      background: transparent;
-      color: var(--text-soft);
-      cursor: pointer;
-      font-size: 13px;
-      padding: 4px 6px;
-      border-radius: 6px;
-      opacity: 0;
-      transition: opacity 0.12s;
-      flex-shrink: 0;
-    }
-
-    .bm:hover .del { opacity: 1; }
-    .bm .del:hover { color: #e5604c; }
-
-    #empty {
-      text-align: center;
-      color: var(--text-soft);
-      font-size: 14px;
-      padding: 80px 0;
-      line-height: 1.7;
-    }
+    .bookmarks-page #search::placeholder { color: var(--utility-muted); }
+    .bookmarks-page .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 252px), 1fr)); gap: 10px; }
+    .bookmarks-page .bm { display: flex; align-items: center; gap: 11px; padding: 12px 13px; cursor: pointer; }
+    .bookmarks-page .bm:hover { background: color-mix(in srgb, var(--utility-tint) 34%, var(--utility-card)); }
+    .bookmarks-page .bm img { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+    .bookmarks-page .bm .t { flex: 1; min-width: 0; }
+    .bookmarks-page .bm .title, .bookmarks-page .bm .url { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bookmarks-page .bm .title { font-size: 14px; font-weight: 640; }
+    .bookmarks-page .bm .url, .bookmarks-page .imp-hint, .bookmarks-page .imp-label { color: var(--utility-muted); font-size: 12px; }
+    .bookmarks-page .bm .del { flex: none; border: 0; border-radius: 999px; background: transparent; color: var(--utility-muted); cursor: pointer; min-width: 30px; min-height: 30px; opacity: 0; }
+    .bookmarks-page .bm:hover .del, .bookmarks-page .bm:focus-within .del { opacity: 1; }
+    .bookmarks-page .bm .del:hover { color: var(--utility-danger); }
+    @media (hover: none) { .bookmarks-page .bm .del { opacity: 1; } }
+    .bookmarks-page .imp-card { display: grid; gap: 11px; padding: 15px; margin-bottom: 14px; }
+    .bookmarks-page .imp-row, .bookmarks-page .imp-row label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .bookmarks-page .imp-row input { accent-color: var(--utility-accent); }
   </style>
   <link rel="stylesheet" href="page-theme.css" />
 </head>
-<body>
-  <main>
-    <h1>Bookmarks</h1>
-    <div class="subtitle">⌘D on any page to add it here</div>
+<body class="breeze-utility bookmarks-page">
+  <main class="utility-wrap">
+    <header class="utility-heading">
+      <div class="utility-eyebrow"><img src="settings-breeze-mark.svg" alt="" aria-hidden="true">Breeze</div>
+      <h1>Bookmarks</h1>
+      <p>Save a page with ⌘D and find it here later.</p>
+    </header>
 
-    <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center">
-      <input id="search" type="text" placeholder="Search bookmarks…" autofocus style="flex:1" />
-      <button id="import-toggle" class="imp-btn">Import…</button>
+    <div class="utility-toolbar">
+      <input id="search" type="text" placeholder="Search bookmarks…" aria-label="Search bookmarks" autofocus />
+      <button id="import-toggle" class="utility-btn imp-btn">Import…</button>
     </div>
 
     <div id="import-panel" style="display:none">
-      <div class="imp-card">
+      <div class="utility-card imp-card">
         <div class="imp-row">
           <span class="imp-label">Import into:</span>
           <label><input type="radio" name="target" value="bookmarks" checked /> Bookmarks</label>
@@ -156,7 +51,7 @@
         </div>
         <div class="imp-row" id="import-browsers"></div>
         <div class="imp-row">
-          <button class="imp-btn" id="import-html-btn">From HTML file… (any browser's export)</button>
+          <button class="utility-btn imp-btn" id="import-html-btn">From HTML file… (any browser's export)</button>
           <input type="file" id="import-html-file" accept=".html,.htm" style="display:none" />
         </div>
         <div class="imp-hint">
@@ -164,31 +59,12 @@
           Full Disk Access — or use File → Export Bookmarks in Safari and pick the
           HTML here). Passwords import lives on the Passwords page (CSV export).
         </div>
-        <div id="import-result" class="imp-hint" style="color:var(--accent)"></div>
+        <div id="import-result" class="imp-hint" style="color:var(--utility-action)"></div>
       </div>
     </div>
 
-    <style>
-      .imp-btn {
-        border: none; border-radius: 10px; padding: 10px 14px;
-        font-family: inherit; font-size: 12.5px; cursor: pointer;
-        background: var(--surface); color: var(--text);
-        transition: background 0.15s var(--ease);
-      }
-      .imp-btn:hover { background: var(--surface-hover); }
-      .imp-card {
-        background: var(--surface); border-radius: 14px;
-        padding: 14px 16px; margin-bottom: 16px;
-        display: flex; flex-direction: column; gap: 10px;
-      }
-      .imp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-      .imp-row label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-      .imp-row input[type="radio"] { accent-color: var(--accent); }
-      .imp-label { color: var(--text-soft); font-size: 12px; }
-      .imp-hint { font-size: 11.5px; color: var(--text-soft); line-height: 1.5; }
-    </style>
     <div class="grid" id="list"></div>
-    <div id="empty" style="display:none">No bookmarks yet.<br/>Hit ⌘D on a page you love.</div>
+    <div class="utility-card utility-empty" id="empty" style="display:none"><strong>No bookmarks yet</strong><span>Use ⌘D on any page to save it.</span></div>
   </main>
 
   <script>
@@ -203,9 +79,11 @@
         : all;
       listEl.textContent = '';
       emptyEl.style.display = items.length ? 'none' : '';
+      emptyEl.querySelector('strong').textContent = q ? 'No matching bookmarks' : 'No bookmarks yet';
+      emptyEl.querySelector('span').textContent = q ? 'Try another title or address.' : 'Use ⌘D on any page to save it.';
       for (const b of items) {
         const el = document.createElement('div');
-        el.className = 'bm';
+        el.className = 'bm utility-card';
         el.title = b.url;
 
         const img = document.createElement('img');
@@ -271,7 +149,7 @@
       }
       for (const s of sources) {
         const b = document.createElement('button');
-        b.className = 'imp-btn';
+        b.className = 'utility-btn imp-btn';
         b.textContent = `From ${s.name}`;
         b.addEventListener('click', async () => {
           b.disabled = true;

@@ -15,3 +15,73 @@ header::before, .hero-orb { animation: none; }
 
 .orb1, .orb2, .orb3 { display: none; }
 html:not(.dark) .hero { background: #fff; }
+
+
+/* Rounded Breeze utility pages. Opt in per page; leave Settings, History,
+   onboarding, and ordinary sites alone. */
+html body.breeze-utility {
+  --utility-canvas: #f9fbfc;
+  --utility-card: #fff;
+  --utility-line: #d5e1e5;
+  --utility-text: #202c31;
+  --utility-muted: #52646c;
+  --utility-tint: #d6eef1;
+  --utility-action: #104c57;
+  --utility-accent: #087987;
+  --utility-danger: #a4242f;
+  min-height: 100vh;
+  margin: 0;
+  padding: 33px clamp(16px, 5vw, 54px) 64px;
+  background: var(--utility-canvas);
+  color: var(--utility-text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+html.dark body.breeze-utility {
+  --utility-canvas: #10191d;
+  --utility-card: #182629;
+  --utility-line: #35494e;
+  --utility-text: #edf4f5;
+  --utility-muted: #b3c4c9;
+  --utility-tint: #264548;
+  --utility-action: #cef3f5;
+  --utility-accent: #81d9e0;
+  --utility-danger: #f3a3a9;
+}
+.breeze-utility *, .breeze-utility *::before, .breeze-utility *::after { box-sizing: border-box; }
+.breeze-utility .utility-wrap { width: min(860px, 100%); min-width: 0; margin: 0 auto; }
+.breeze-utility .utility-heading { margin: 0 0 23px; }
+.breeze-utility .utility-heading h1 {
+  margin: 0 0 7px;
+  font: 715 clamp(28px, 3.7vw, 38px)/1.08 -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: -.057em;
+}
+.breeze-utility .utility-heading p { margin: 0; color: var(--utility-muted); }
+.breeze-utility .utility-eyebrow {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 8px;
+  color: var(--utility-action); font-size: 11px; font-weight: 680; letter-spacing: .045em;
+}
+.breeze-utility .utility-eyebrow img {
+  width: 22px; height: 22px; display: block; border-radius: 0;
+  animation: none; filter: none; margin: 0;
+}
+.breeze-utility .utility-card {
+  background: var(--utility-card); border: 1px solid var(--utility-line);
+  border-radius: 16px; min-width: 0;
+}
+.breeze-utility .utility-btn {
+  padding: 7px 13px; min-height: 34px; border: 1px solid var(--utility-line);
+  border-radius: 999px; background: var(--utility-card); color: var(--utility-text);
+  font: 610 12.5px/1.35 -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+}
+.breeze-utility .utility-btn:not(:disabled):hover,
+.breeze-utility .utility-btn-primary {
+  border-color: transparent; background: var(--utility-tint); color: var(--utility-action);
+}
+.breeze-utility .utility-btn-primary:not(:disabled):hover { border-color: var(--utility-accent); }
+.breeze-utility .utility-btn:disabled { opacity: .55; cursor: default; }
+.breeze-utility :focus-visible { outline: 2px solid var(--utility-accent); outline-offset: 2px; }
+.breeze-utility .utility-empty { padding: 40px 18px; color: var(--utility-muted); text-align: center; }
+.breeze-utility .utility-empty strong { display: block; color: var(--utility-text); margin-bottom: 4px; }
+.breeze-utility .utility-toolbar { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.breeze-utility .utility-toolbar button { flex: none; }
