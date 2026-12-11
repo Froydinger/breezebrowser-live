@@ -231,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openDownloads() { activeBrowser?.openInternal(.downloads) }
     @objc func openPasswords() { activeBrowser?.openInternal(.passwords) }
     @objc func openUpdates() { activeBrowser?.openInternal(.updates) }
+    @objc func openQuickStart() { (activeBrowser ?? makeBrowser()).openInternal(.onboarding) }
     @objc func checkForUpdates() { Updater.shared.check(manual: true) }
     private func makeBrowser() -> BrowserController {
         let b = BrowserController(initialContent: restorableBrowsers().isEmpty ? .restoredSession : .newTab)
@@ -348,6 +349,7 @@ app.windowsMenu = winMenu
 // Help
 let helpItem = NSMenuItem(); mainMenu.addItem(helpItem)
 let helpMenu = NSMenu(title: "Help")
+helpMenu.addItem(withTitle: "Quick Start Guide", action: #selector(AppDelegate.openQuickStart), keyEquivalent: "")
 helpMenu.addItem(withTitle: "What's New", action: #selector(AppDelegate.openUpdates), keyEquivalent: "")
 helpItem.submenu = helpMenu
 app.helpMenu = helpMenu

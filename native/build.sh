@@ -87,6 +87,7 @@ for page in settings updates history bookmarks downloads passwords onboarding re
 done
 cp ../ui/icon.png ../ui/settings-breeze-mark.svg ../ui/page-theme.css "$APP/Contents/Resources/ui/"
 cp Resources/BreezeDock.svg "$APP/Contents/Resources/ui/breeze-app-mark.svg"
+cp ../ui/quick-start.mp4 ../ui/quick-start-poster.jpg ../ui/quick-start.vtt "$APP/Contents/Resources/ui/"
 # Bundle Breeze-owned interface sounds. Notification variants live at the
 # Resources root because UserNotifications resolves custom sounds there.
 mkdir -p "$APP/Contents/Resources/Sounds"

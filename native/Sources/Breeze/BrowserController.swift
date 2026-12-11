@@ -4962,7 +4962,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     // MARK: - Internal pages ------------------------------------------------
 
-    func openInternal(_ page: InternalPage, fragment: String? = nil) {
+    private var quickStartAutoplayTabID: UUID?
+
+    func openInternal(_ page: InternalPage, fragment: String? = nil, autoplayQuickStart: Bool = false) {
         if page == .reminders, isPrivateWindow || current?.isPrivate == true { return }
         guard let url = page.fileURL() else { NSSound.beep(); return }
         let targetURL: URL
@@ -4981,6 +4983,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             return
         }
         let t = Tab(); t.isNewTab = false; t.title = page.title
+        if page == .onboarding && autoplayQuickStart && !isPrivateWindow { quickStartAutoplayTabID = t.id }
         wire(t)
         tabs.append(t); active = tabs.count - 1
         showActive(); renderTabs()
@@ -5004,7 +5007,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         // welcome flow instead of What's New. `BREEZE_ONBOARD=1` forces it for testing.
         if forceOnboard || !hasOnboarded {
             Store.shared.settings["hasOnboarded"] = true; Store.shared.saveSettings()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.openInternal(.onboarding) }
+            let isFirstRun = !hasOnboarded && lastSeen.isEmpty
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.openInternal(.onboarding, autoplayQuickStart: isFirstRun)
+            }
             return
         }
         // Existing install that just updated → What's New.
@@ -5290,6 +5296,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             resolve("[]")
         case "switchToTab":
             if let id = args["id"] as? String, let i = tabs.firstIndex(where: { $0.id.uuidString == id }) { select(i) }
+        case "takeQuickStartAutoplay":
+            guard message.frameInfo.isMainFrame,
+                  InternalPage.bundledPage(at: message.frameInfo.request.url) == .onboarding,
+                  let t = tabs.first(where: { $0.webView === wv }),
+                  quickStartAutoplayTabID == t.id else { resolve("false"); return }
+            quickStartAutoplayTabID = nil
+            resolve("true")
         case "finishOnboarding":
             // Replace the onboarding page with a fresh new tab.
             if let t = tabs.first(where: { $0.webView === wv }) {

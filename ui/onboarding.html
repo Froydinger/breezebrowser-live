@@ -30,6 +30,15 @@
     header img { width:78px; height:78px; display:block; flex:none; }
     header h1 { margin:0; font-size:clamp(29px, 5vw, 44px); line-height:1.12; letter-spacing:-.045em; }
     header p { color:var(--soft); margin:7px 0 0; max-width:49ch; }
+    .guide { padding:18px 24px 0; }
+    .guide-bar { display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+    .guide h2 { font-size:16px; margin:0; }
+    .guide-time { color:var(--soft); font-size:13px; font-weight:500; margin-left:6px; }
+    .guide-controls { display:flex; flex-wrap:wrap; gap:7px; }
+    .guide video { display:block; width:100%; max-height:min(48vh,374px); aspect-ratio:16/9; object-fit:contain;
+      border-radius:14px; background:#091817; border:1px solid var(--border); }
+    .guide button { min-height:36px; padding:5px 10px; }
+    .guide [hidden] { display:none !important; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:24px; gap:10px; }
     .feat { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px; min-width:0; }
     .feat h3 { margin:0 0 6px; font-size:14px; font-weight:700; display:flex; align-items:center; gap:8px; }
@@ -49,6 +58,7 @@
     .ghost:hover:not(:disabled), .ghost.done { background:var(--selected); color:var(--ink); }
     @media (max-width:540px) {
       .grid { grid-template-columns:1fr; padding:16px; }
+      .guide { padding:14px 16px 0; }
       header { gap:12px; }
       header img { width:59px; height:59px; }
       .footer { padding:13px 16px; }
@@ -67,6 +77,20 @@
       <div><h1>Welcome to Breeze</h1>
       <p>A lightweight Mac browser with a simple search bar, private windows, and optional account sync.</p></div>
     </header>
+
+    <section class="guide" aria-labelledby="guide-title">
+      <div class="guide-bar">
+        <h2 id="guide-title">Quick start <span class="guide-time">41 sec · Captioned</span></h2>
+        <div class="guide-controls">
+          <button class="ghost" id="guide-replay" type="button" hidden>Replay guide</button>
+          <button class="ghost" id="guide-sound" type="button" aria-controls="guide-video" aria-pressed="false">Sound off</button>
+          <button class="ghost" id="guide-skip" type="button" aria-controls="guide-video">Skip video</button>
+        </div>
+      </div>
+      <video id="guide-video" aria-label="Breeze quick-start guide, narrated and captioned" controls muted playsinline
+             preload="none" poster="quick-start-poster.jpg" src="quick-start.mp4"></video>
+      <p id="guide-error" class="status" role="status" hidden>Couldn’t play the guide. You can still start browsing.</p>
+    </section>
 
     <div class="grid">
       <div class="feat">
@@ -107,6 +131,49 @@
       breezeInternal.onTheme(applyTheme);
     }
     systemTheme.addEventListener('change', () => { if (selectedTheme === 'system') applyTheme('system'); });
+
+    const guide = document.getElementById('guide-video');
+    const guideSound = document.getElementById('guide-sound');
+    const guideSkip = document.getElementById('guide-skip');
+    const guideReplay = document.getElementById('guide-replay');
+    const guideError = document.getElementById('guide-error');
+    const updateGuideSound = () => {
+      guideSound.textContent = guide.muted ? 'Sound off' : 'Sound on';
+      guideSound.setAttribute('aria-pressed', String(!guide.muted));
+    };
+    const setGuideHidden = (hide) => {
+      guide.hidden = guideSound.hidden = guideSkip.hidden = hide;
+      guideReplay.hidden = !hide;
+    };
+    guide.muted = true;
+    guide.addEventListener('volumechange', updateGuideSound);
+    guide.addEventListener('error', () => {
+      guideError.hidden = false;
+      setGuideHidden(true);
+    });
+    guideSound.addEventListener('click', () => {
+      guide.muted = !guide.muted;
+      updateGuideSound();
+    });
+    guideSkip.addEventListener('click', () => {
+      guide.pause();
+      setGuideHidden(true);
+      guideReplay.focus();
+    });
+    guideReplay.addEventListener('click', () => {
+      setGuideHidden(false);
+      guideError.hidden = true;
+      guide.currentTime = 0;
+      guide.play().catch(() => {});
+      guideSound.focus();
+    });
+    if (window.breezeInternal?.takeQuickStartAutoplay) {
+      window.breezeInternal.takeQuickStartAutoplay().then((firstRun) => {
+        if (firstRun && !guide.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          guide.play().catch(() => {}); // Native controls remain available if autoplay is blocked.
+        }
+      }).catch(() => {});
+    }
 
     document.getElementById('startBtn').addEventListener('click', function () {
       try { window.breezeInternal.finishOnboarding(); } catch (e) {}

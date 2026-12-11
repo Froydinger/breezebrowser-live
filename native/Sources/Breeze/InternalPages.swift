@@ -111,6 +111,7 @@ let breezeBridgeJS = """
     clearDownloads: function () { send('clearDownloads'); },
     setSitePermission: function (origin, permission, value) { send('setSitePermission', { origin: origin, permission: permission, value: value }); },
     getActivity: function () { return call('getActivity'); },
+    takeQuickStartAutoplay: function () { return call('takeQuickStartAutoplay'); },
     onActivity: function (cb) { window.__bzOnActivity = cb; },
     freeUpMemory: function () { return call('freeUpMemory'); },
     getReminders: function () { return call('getReminders'); },
