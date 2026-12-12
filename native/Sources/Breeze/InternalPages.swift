@@ -102,7 +102,7 @@ let breezeBridgeJS = """
     onBookmarks: function (cb) { window.__bzOnBookmarks = cb; },
     getHistory: function () { return call('getHistory'); },
     clearHistory: function () { send('clearHistory'); },
-    deleteHistoryItem: function (url, ts) { send('deleteHistoryItem', { url: url, ts: ts }); },
+    deleteHistoryItem: function (url, ts) { return call('deleteHistoryItem', { url: url, ts: ts }); },
     getDownloads: function () { return call('getDownloads'); },
     onDownloads: function (cb) { window.__bzOnDownloads = cb; },
     cancelDownload: function (id) { send('cancelDownload', { id: id }); },

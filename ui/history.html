@@ -14,19 +14,15 @@
       background-attachment:fixed;
       background-repeat:no-repeat;
     }
-    .history-page .utility-heading { display:flex; gap:16px; align-items:flex-end; justify-content:space-between; }
+    .history-page .utility-heading { display:flex; gap:16px; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; }
     .heading { min-width:0; }
     button, input { font:inherit; }
     button { cursor:pointer; }
     button:disabled { cursor:default; opacity:.55; }
     button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
-    .menu-wrap { position:relative; flex:none; }
-    .icon-btn { display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--border); border-radius:50%; color:var(--text); background:var(--surface); }
-    .icon-btn:hover, .icon-btn[aria-expanded="true"] { background:var(--selected); }
-    .history-menu { position:absolute; z-index:1; right:0; top:calc(100% + 7px); min-width:max-content; padding:5px; border:1px solid var(--border); border-radius:14px; background:var(--surface); box-shadow:0 6px 22px var(--shadow); }
-    .history-menu button { display:flex; gap:8px; align-items:center; width:100%; padding:8px 10px; border:0; border-radius:10px; color:var(--danger); background:transparent; text-align:left; }
-    .history-menu button:hover, .history-menu button:focus-visible { background:var(--selected); }
+    .clear-launcher { display:inline-flex; align-items:center; gap:7px; flex:none; white-space:nowrap; }
+    .clear-launcher svg { width:16px; height:16px; }
     .search { position:relative; display:block; margin:0 0 22px; }
     .search svg { position:absolute; top:12px; left:14px; color:var(--muted); pointer-events:none; }
     #search { width:100%; height:43px; border:1px solid var(--border); border-radius:999px; padding:0 17px 0 41px; color:var(--text); background:var(--surface); }
@@ -74,17 +70,10 @@
         <h1>History</h1>
         <p class="subtitle">Find a page you visited before.</p>
       </div>
-      <div class="menu-wrap" id="history-actions">
-        <button type="button" class="icon-btn" id="history-menu-btn" aria-label="History options" aria-haspopup="menu" aria-expanded="false" aria-controls="history-menu">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
-        </button>
-        <div class="history-menu" id="history-menu" role="menu" aria-label="History options" hidden>
-          <button type="button" id="open-clear" role="menuitem">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-13 0 1 13h8l1-13M9 7V4h6v3m-4 4v5m3-5v5"/></svg>
-            Clear browsing data…
-          </button>
-        </div>
-      </div>
+      <button type="button" class="pill clear-launcher" id="open-clear" aria-haspopup="dialog" aria-controls="clear-dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-13 0 1 13h8l1-13M9 7V4h6v3m-4 4v5m3-5v5"/></svg>
+        Clear Browsing Data…
+      </button>
     </header>
     <div id="history-status" role="status"></div>
     <label class="search">
@@ -97,7 +86,7 @@
   <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-hint">
     <form id="clear-form">
       <h2 id="clear-title">Clear browsing data</h2>
-      <p id="clear-hint">Choose what to clear from this Mac. This applies to all time and can’t be undone.</p>
+      <p id="clear-hint">Choose what to clear. This applies to all time and can’t be undone. If you sync history with Breeze Cloud, history changes can sync to your other devices.</p>
       <div class="options" role="group" aria-label="Data to clear">
         <label><input name="cache" type="checkbox" checked /> <span>Cached files &amp; images</span></label>
         <label><input name="cookies" type="checkbox" /> <span>Cookies &amp; site data<small>Signs you out of sites.</small></span></label>
@@ -175,11 +164,22 @@
         del.textContent = '✕';
         del.title = 'Remove from history';
         del.setAttribute('aria-label', 'Remove ' + (h.title || h.url) + ' from history');
-        del.addEventListener('click', (e) => {
+        del.addEventListener('click', async (e) => {
           e.stopPropagation();
-          breezeInternal.deleteHistoryItem(h.url, h.ts);
-          all = all.filter((x) => !(x.url === h.url && x.ts === h.ts));
-          render();
+          del.disabled = true;
+          try {
+            const result = await breezeInternal.deleteHistoryItem(h.url, h.ts);
+            if (!result?.ok) throw new Error();
+            all = await breezeInternal.getHistory();
+            const nextButton = Array.from(listEl.querySelectorAll('.del')).indexOf(del);
+            render();
+            const buttons = listEl.querySelectorAll('.del');
+            (buttons[Math.min(nextButton, buttons.length - 1)] || searchEl).focus();
+            statusEl.textContent = 'Visit removed from history.';
+          } catch (_) {
+            statusEl.textContent = 'Could not remove this visit. Try again.';
+            del.disabled = false;
+          }
         });
 
         const visit = document.createElement('button');
@@ -192,19 +192,7 @@
       }
     }
 
-    breezeInternal.getSettings().then((s) => {
-      document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches));
-      if (s.accent) document.documentElement.style.setProperty('--accent', s.accent);
-    });
-    breezeInternal.onTheme((t) =>
-      document.documentElement.classList.toggle('dark', t === 'dark'));
-
-    breezeInternal.getHistory().then((h) => { all = h; render(); });
-    searchEl.addEventListener('input', render);
-    const actionWrap = document.getElementById('history-actions');
-    const menuButton = document.getElementById('history-menu-btn');
-    const menu = document.getElementById('history-menu');
-    const clearItem = document.getElementById('open-clear');
+    const clearButton = document.getElementById('open-clear');
     const dialog = document.getElementById('clear-dialog');
     const form = document.getElementById('clear-form');
     const cancelButton = document.getElementById('cancel-clear');
@@ -214,41 +202,13 @@
     const keys = ['cache', 'cookies', 'history'];
     let clearing = false;
 
-    function setMenu(open, restoreFocus = false) {
-      menu.hidden = !open;
-      menuButton.setAttribute('aria-expanded', String(open));
-      if (open) clearItem.focus();
-      else if (restoreFocus) menuButton.focus();
-    }
-
-    menuButton.addEventListener('click', () => setMenu(menu.hidden, true));
-    menuButton.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        setMenu(true);
-      }
-    });
-    actionWrap.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !menu.hidden) {
-        e.preventDefault();
-        setMenu(false, true);
-      }
-    });
-    actionWrap.addEventListener('focusout', (e) => {
-      if (!actionWrap.contains(e.relatedTarget)) setMenu(false);
-    });
-    document.addEventListener('click', (e) => {
-      if (!actionWrap.contains(e.target)) setMenu(false);
-    });
-
     function clearOptions() {
       return Object.fromEntries(keys.map((key) => [key, form.elements.namedItem(key).checked]));
     }
     function syncClearButton() {
       submitButton.disabled = clearing || !Object.values(clearOptions()).some(Boolean);
     }
-    clearItem.addEventListener('click', () => {
-      setMenu(false, true);
+    clearButton.addEventListener('click', () => {
       form.reset();
       errorEl.hidden = true;
       statusEl.textContent = '';
@@ -258,7 +218,7 @@
     });
     cancelButton.addEventListener('click', () => dialog.close());
     dialog.addEventListener('cancel', (e) => { if (clearing) e.preventDefault(); });
-    dialog.addEventListener('close', () => menuButton.focus());
+    dialog.addEventListener('close', () => clearButton.focus());
     form.addEventListener('change', syncClearButton);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -272,13 +232,14 @@
       submitButton.textContent = 'Clearing…';
       errorEl.hidden = true;
       try {
-        await breezeInternal.clearBrowsingData(options);
+        const result = await breezeInternal.clearBrowsingData(options);
+        if (!result?.ok) throw new Error();
         if (options.history) {
           all = await breezeInternal.getHistory();
           render();
         }
         dialog.close();
-        statusEl.textContent = 'Clear request sent.';
+        statusEl.textContent = 'Selected browsing data cleared.';
       } catch (_) {
         errorEl.textContent = 'Could not clear browsing data. Try again.';
         errorEl.hidden = false;
@@ -290,6 +251,23 @@
         syncClearButton();
       }
     });
+
+    const bridge = window.breezeInternal;
+    searchEl.addEventListener('input', render);
+    if (bridge) {
+      const setTheme = (theme) => document.documentElement.classList.toggle('dark', theme === 'dark');
+      setTheme(bridge.theme);
+      bridge.onTheme(setTheme);
+      bridge.getSettings().then((s) => {
+        if (s.accent) document.documentElement.style.setProperty('--accent', s.accent);
+      }).catch(() => {});
+      bridge.getHistory().then((items) => { all = items; render(); }).catch(() => {
+        statusEl.textContent = 'Could not load browsing history.';
+      });
+    } else {
+      clearButton.disabled = true;
+      statusEl.textContent = 'Browsing data is only available in Breeze.';
+    }
   </script>
 </body>
 </html>

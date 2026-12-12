@@ -204,6 +204,21 @@ final class Store {
         if let data = try? JSONSerialization.data(withJSONObject: history) { try? data.write(to: historyURL) }
         scheduleCloudSync("history")
     }
+
+    /// Write before replacing the list so a disk failure cannot appear to have
+    /// deleted visits. Other normal history writes keep their existing path.
+    func replaceHistory(with entries: [[String: Any]]) -> Bool {
+        do {
+            let data = try JSONSerialization.data(withJSONObject: entries)
+            try data.write(to: historyURL, options: .atomic)
+            history = entries
+            scheduleCloudSync("history")
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func saveBookmarks() {
         if let data = try? JSONSerialization.data(withJSONObject: bookmarks) { try? data.write(to: bookmarksURL) }
         scheduleCloudSync("bookmarks")

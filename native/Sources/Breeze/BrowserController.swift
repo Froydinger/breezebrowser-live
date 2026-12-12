@@ -3936,7 +3936,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
 
-    func clearBrowsingData(options: [String: Any]) {
+    func clearBrowsingData(options: [String: Any], completion: @escaping (Bool) -> Void) {
         var types = Set<String>()
         if options["cache"] as? Bool == true {
             types.insert(WKWebsiteDataTypeDiskCache)
@@ -3950,19 +3950,16 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             types.insert(WKWebsiteDataTypeIndexedDBDatabases)
             types.insert(WKWebsiteDataTypeWebSQLDatabases)
         }
-        if options["history"] as? Bool == true {
-            Store.shared.history = []
-            Store.shared.saveHistory()
-        }
-        guard !types.isEmpty else {
-            DispatchQueue.main.async { self.current?.webView.reload() }
+        let clearsHistory = options["history"] as? Bool == true
+        guard clearsHistory || !types.isEmpty else { completion(false); return }
+        if clearsHistory && !Store.shared.replaceHistory(with: []) {
+            completion(false)
             return
         }
+        guard !types.isEmpty else { completion(true); return }
         let store = WKWebsiteDataStore.default()
-        store.fetchDataRecords(ofTypes: types) { [weak self] records in
-            store.removeData(ofTypes: types, for: records) {
-                DispatchQueue.main.async { self?.current?.webView.reload() }
-            }
+        store.removeData(ofTypes: types, modifiedSince: .distantPast) {
+            DispatchQueue.main.async { completion(true) }
         }
     }
 
@@ -5219,11 +5216,15 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         case "clearHistory":
             Store.shared.history = []; Store.shared.saveHistory()
         case "deleteHistoryItem":
-            if let url = args["url"] as? String {
-                let ts = args["ts"] as? Double
-                Store.shared.history.removeAll { ($0["url"] as? String == url) && (ts == nil || ($0["ts"] as? Double == ts)) }
-                Store.shared.saveHistory()
+            guard InternalPage.bundledPage(at: message.frameInfo.request.url) == .history,
+                  let url = args["url"] as? String, let ts = args["ts"] as? Double else {
+                resolve(Store.json(["ok": false]))
+                return
             }
+            let entries = Store.shared.history.filter {
+                ($0["url"] as? String != url) || ($0["ts"] as? Double != ts)
+            }
+            resolve(Store.json(["ok": Store.shared.replaceHistory(with: entries)]))
         case "getBookmarks":
             resolve(Store.json(Store.shared.bookmarks))
         case "removeBookmark":
@@ -5312,7 +5313,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         case "openSettings":
             openInternal(.settings)
         case "clearBrowsingData":
-            clearBrowsingData(options: args); resolve("{}")
+            guard InternalPage.bundledPage(at: message.frameInfo.request.url) == .history else {
+                resolve(Store.json(["ok": false]))
+                return
+            }
+            clearBrowsingData(options: args) { ok in resolve(Store.json(["ok": ok])) }
         case "resetBrowser":
             Store.shared.settings = Store.defaults; Store.shared.pins = []
             Store.shared.history = []; Store.shared.bookmarks = []
