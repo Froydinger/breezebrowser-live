@@ -9,7 +9,11 @@ enum GameMouseRoute {
     static let origins: [String:String] = [
         "/play/highwire/": "https://highwire-chicago.froydinger.chatgpt.site",
         "/play/lincoln-mall/": "https://the-dead-mall-lincoln-matteson.froydinger.chatgpt.site",
-        "/play/blackwater-switchyard/": "https://blackwater-switchyard.froydinger.chatgpt.site"
+        "/play/blackwater-switchyard/": "https://blackwater-switchyard.froydinger.chatgpt.site",
+        "/play/dock-13/": "https://dock13-neon-rain.froydinger.chatgpt.site",
+        "/play/underroot/": "https://underroot-first-rain.froydinger.chatgpt.site",
+        "/play/last-train-home/": "https://last-train-home.froydinger.chatgpt.site",
+        "/play/jakecraft/": "https://jakecraft.froydinger.chatgpt.site"
     ]
     static func path(_ url: URL?) -> String? {
         guard let url, let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -19,10 +23,11 @@ enum GameMouseRoute {
               origins[c.percentEncodedPath] != nil else { return nil }
         return c.percentEncodedPath
     }
+    static func permitsAutomaticClick(_ path: String?) -> Bool { path.map { origins[$0] != nil } ?? false }
     static func permitsSecondaryClick(_ path: String?) -> Bool {
         // This game consumes its own right-click view control. The native menu
         // tracking observer remains the unconditional emergency release.
-        path == "/play/blackwater-switchyard/"
+        ["/play/blackwater-switchyard/", "/play/dock-13/", "/play/last-train-home/", "/play/jakecraft/"].contains(path ?? "")
     }
     static func quartzPoint(_ appKitPoint: CGPoint, primaryTop: CGFloat) -> CGPoint {
         CGPoint(x: appKitPoint.x, y: primaryTop - appKitPoint.y)
@@ -61,6 +66,7 @@ final class GameMouseMode {
     private weak var webView: WKWebView?
     private let selectedView: () -> WKWebView?
     private var session: UUID?
+    private var pendingClick: UUID?
     private var route: String?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
@@ -74,6 +80,7 @@ final class GameMouseMode {
     private var cursorAnchor: CGPoint?
     private var oldAcceptsMoved: Bool?
     private var notice: GameMouseNotice?
+    private var noticeTimer: DispatchWorkItem?
     private var lastCheck = Date.distantPast
     var enabledOrPending: Bool { session != nil }
     var capturing: Bool { disassociated && monitor != nil }
@@ -101,32 +108,61 @@ final class GameMouseMode {
         return view.bounds.contains(view.convert(point, from: nil))
     }
 
+    /// A real AppKit click is the first half of automatic consent; the game
+    /// must independently attest its trusted play-area click in the ACK.
+    /// Never called from a script message handler.
+    func observeNativeClick(_ event: NSEvent) {
+        guard event.type == .leftMouseDown, !enabledOrPending, !disassociated,
+              NSApp.isActive, let window, window.isKeyWindow, window.isVisible,
+              window.attachedSheet == nil, event.window === window,
+              let view = selectedView(), view.window === window,
+              let path = GameMouseRoute.path(view.url), GameMouseRoute.permitsAutomaticClick(path),
+              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { return }
+        let click = UUID()
+        pendingClick = click
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.075) { [weak self, weak view] in
+            guard let self, let view, self.pendingClick == click else { return }
+            self.pendingClick = nil
+            guard !self.enabledOrPending, !self.disassociated,
+                  self.selectedView() === view, GameMouseRoute.path(view.url) == path else { return }
+            self.beginCapture(view, path: path, automatic: true)
+        }
+    }
+
     /// Only called from native UI (never from any script message handler).
     func toggleFromNativeUI() {
+        pendingClick = nil
         if enabledOrPending || disassociated { stop(); return }
         guard let view = selectedView(), let path = GameMouseRoute.path(view.url) else { return }
+        beginCapture(view, path: path, automatic: false)
+    }
+
+    private func beginCapture(_ view: WKWebView, path: String, automatic: Bool) {
         route = path
         guard nativeFocused(view), pointerInside(view) else {
             route = nil
-            presentNotice("Click the game, place the pointer over its playing area, then press Control–Shift–M.")
+            if !automatic { presentNotice("Click the game, place the pointer over its playing area, then press Control–Shift–M.") }
             return
         }
         webView = view
         let token = UUID()
         session = token
         installLifecycleObservers()
-        call("begin", token: token, timeout: 1.0) { [weak self, weak view] ok in
+        call("begin", token: token, gesture: automatic, timeout: 1.0) { [weak self, weak view] ok in
             guard let self, self.session == token, let view else { return }
             guard ok, self.nativeFocused(view), self.pointerInside(view) else {
+                if !automatic { NSLog("Breeze Game Mouse Mode: game acknowledgment/focus denied") }
                 self.stop()
-                self.presentNotice("This game has not confirmed native mouse mode. Start playing and try again.")
+                if !automatic { self.presentNotice("This game has not confirmed native mouse mode. Start playing and try again.") }
                 return
             }
             guard self.startCapture(view) else {
+                NSLog("Breeze Game Mouse Mode: OS capture did not start")
                 self.stop()
-                self.presentNotice("macOS did not allow native game mouse mode. The normal cursor is unchanged.")
+                if !automatic { self.presentNotice("macOS did not allow native game mouse mode. The normal cursor is unchanged.") }
                 return
             }
+            NSLog("Breeze Game Mouse Mode: active; native gesture=%@", automatic ? "click" : "manual")
         }
     }
 
@@ -221,6 +257,21 @@ final class GameMouseMode {
             NSLayoutConstraint.activate([hud.centerXAnchor.constraint(equalTo: view.centerXAnchor),
                                          hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 8)])
             notice = hud
+            let activeToken = session
+            let hide = DispatchWorkItem { [weak self, weak hud] in
+                guard let self, let hud, self.session == activeToken, self.notice === hud else { return }
+                self.noticeTimer = nil
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.18
+                    hud.animator().alphaValue = 0
+                } completionHandler: { [weak self, weak hud] in
+                    guard let self, let hud, self.session == activeToken, self.notice === hud else { return }
+                    hud.removeFromSuperview()
+                    self.notice = nil
+                }
+            }
+            noticeTimer = hide
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: hide)
         }
         lastCheck = .distantPast
         // Active-only coalescing, at most one JS call in flight. No idle animation
@@ -245,7 +296,7 @@ final class GameMouseMode {
         }
     }
 
-    private func call(_ method: String, token: UUID, x: Double = 0, y: Double = 0,
+    private func call(_ method: String, token: UUID, x: Double = 0, y: Double = 0, gesture: Bool = false,
                       timeout: TimeInterval, completed: @escaping (Bool) -> Void) {
         guard session == token, let view = webView, let route, !inFlight,
               nativeFocused(view) else { completed(false); return }
@@ -261,11 +312,17 @@ final class GameMouseMode {
         if (location.origin !== 'https://jgames.live' || location.pathname !== route ||
             location.search || location.hash || !document.hasFocus() || document.visibilityState !== 'visible') return false;
         const api = globalThis.jgamesNativeCameraV1;
-        if (!api || typeof api[method] !== 'function') return false;
+        if (!api) return false;
+        if (method === 'begin' && gesture) {
+            // A cached v1-only launcher must never silently downgrade consent.
+            if (typeof api.beginAutomatic !== 'function') return false;
+            return (await api.beginAutomatic(token)) === true;
+        }
+        if (typeof api[method] !== 'function') return false;
         return (await (method === 'receive' ? api.receive(token, dx, dy) : api[method](token))) === true;
         """
         view.callAsyncJavaScript(script, arguments: ["route":route, "method":method,
-            "token":token.uuidString, "dx":x, "dy":y], in: nil, in: .page) { [weak self] result in
+            "token":token.uuidString, "dx":x, "dy":y, "gesture":gesture], in: nil, in: .page) { [weak self] result in
             guard let self, self.session == token, self.inFlight,
                   self.deadline === watchdog else { return }
             watchdog.cancel()
@@ -279,6 +336,7 @@ final class GameMouseMode {
     /// Native teardown precedes all asynchronous web notification. Idempotent;
     /// the app never hides a cursor without balancing its own hide again.
     func stop() {
+        pendingClick = nil
         let oldSession = session, oldRoute = route, oldView = webView
         session = nil; route = nil; webView = nil
         deadline?.cancel(); deadline = nil; inFlight = false
@@ -297,6 +355,7 @@ final class GameMouseMode {
         if cursorHidden { NSCursor.unhide(); cursorHidden = false }
         if let oldAcceptsMoved { window?.acceptsMouseMovedEvents = oldAcceptsMoved }
         oldAcceptsMoved = nil
+        noticeTimer?.cancel(); noticeTimer = nil
         notice?.removeFromSuperview(); notice = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()

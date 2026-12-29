@@ -9,7 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     weak var gameMouseMenuItem: NSMenuItem?
     func menuWillOpen(_ menu: NSMenu) {
         guard let item = gameMouseMenuItem, item.menu === menu else { return }
-        item.isHidden = activeBrowser?.gameMouseMode.supportsSelectedRoute() != true
+        let mode = activeBrowser?.gameMouseMode
+        item.isHidden = mode?.supportsSelectedRoute() != true
+        item.state = mode?.capturing == true ? .on : mode?.enabledOrPending == true ? .mixed : .off
+        item.title = mode?.enabledOrPending == true ? "Release Game Mouse Mode (Control–Shift–M)" : "Game Mouse Mode (Control–Shift–M)"
     }
     @objc func toggleGameMouseMode() { activeBrowser?.gameMouseMode.toggleFromNativeUI() }
     var browsers: [BrowserController] = []
@@ -48,8 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Updater.shared.start()
         
         NotificationCenter.default.addObserver(self, selector: #selector(windowClosed(_:)), name: NSWindow.willCloseNotification, object: nil)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
             guard let self else { return event }
+            if event.type == .leftMouseDown { self.activeBrowser?.gameMouseMode.observeNativeClick(event); return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if flags.contains([.control, .shift]), !flags.contains(.command), !flags.contains(.option),
                event.charactersIgnoringModifiers?.lowercased() == "m",

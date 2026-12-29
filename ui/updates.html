@@ -101,6 +101,10 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.12', icon: 'shapes', title: 'Click to capture supported JGames', major: false, items: [
+        ['Start with a game click', 'A primary click in the active play area of a supported title now starts Game Mouse Mode automatically; menus and ordinary browsing do not capture. Control + Shift + M remains available.'],
+        ['Stay in control', 'The capture notice fades after 15 seconds while play continues. Escape, leaving the game, switching tabs or losing focus releases the mouse.']
+      ] },
       { v: '6.5.11', icon: 'shapes', title: 'Blackwater Game Mouse Mode', major: false, items: [
         ['Play with relative camera movement', 'Click into a Blackwater match and press Control + Shift + M. Right click keeps its game action while Escape releases capture.'],
         ['Keep the cursor in the game', 'Game Mouse Mode actively maintains the play-area cursor anchor during an explicitly started session. Leaving the game or window releases it.']
