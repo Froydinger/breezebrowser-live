@@ -1,0 +1,24 @@
+import Foundation
+@main enum GameMouseModeRouteTests {
+    static func main() {
+        let paths = ["/play/highwire/","/play/lincoln-mall/"]
+        for path in paths {
+            precondition(GameMouseRoute.path(URL(string:"https://jgames.live"+path)) == path)
+            precondition(GameMouseRoute.path(URL(string:"https://jgames.live:443"+path)) == path)
+            for host in ["http://jgames.live", "https://www.jgames.live", "https://jgames.live.evil.test", "https://jgames.live@evil.test", "https://user@jgames.live", "https://jgames.live:81"] {
+                precondition(GameMouseRoute.path(URL(string:host+path)) == nil)
+            }
+            for suffix in ["?x=1","#x","index.html"] {
+                precondition(GameMouseRoute.path(URL(string:"https://jgames.live"+path+suffix)) == nil)
+            }
+        }
+        for path in ["/", "/play/dock-13/", "/play/%68ighwire/", "/play/../play/highwire/"] { precondition(GameMouseRoute.path(URL(string:"https://jgames.live"+path)) == nil) }
+        precondition(GameMouseRoute.path(nil) == nil)
+        precondition(GameMouseRoute.validDelta(549, -549))
+        for value in [Double.infinity, -.infinity, .nan, 550, -550] {
+            precondition(!GameMouseRoute.validDelta(value, 0))
+            precondition(!GameMouseRoute.validDelta(0, value))
+        }
+        print("PASS: production route allowlist, spoofed origins, query/fragment, delta bounds")
+    }
+}

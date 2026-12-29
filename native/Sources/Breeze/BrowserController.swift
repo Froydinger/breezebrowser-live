@@ -80,9 +80,15 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     var nextGroupId = 1
 
     let window: NSWindow
+    lazy var gameMouseMode = GameMouseMode(window: window) { [weak self] in
+        guard let self, !self.isClosing, self.current?.isPrivate == false,
+              self.current?.splitPartnerId == nil else { return nil }
+        return self.current?.webView
+    }
     var active = 0 {
         willSet {
             if newValue != active {
+                gameMouseMode.stop()
                 if let current {
                     resignWebContentIfNeeded(current.webView)
                 }
@@ -1592,6 +1598,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func windowDidUpdate(_ notification: Notification) {
+        gameMouseMode.validateFocus()
         // Screen-control indicators and other AppKit title-bar accessories can
         // rebuild the native button host without moving/resizing the window.
         // Reapply from the saved native frames after any such update.
@@ -2237,6 +2244,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
             self.updateLoadBar(for: wv)
         }
         urlObs[t.id] = t.webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
+            self?.gameMouseMode.validateFocus()
             self?.syncYouTubePostsUserAgent(for: webView)
             self?.syncChrome(); self?.refreshSidebar()
             NotificationCenter.default.post(name: BrowserController.didUpdateState, object: nil)
@@ -2338,6 +2346,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     private func tearDownClosedTab(_ t: Tab, blankPage: Bool = true) {
+        gameMouseMode.stopIf(using: t.webView)
         resignWebContentIfNeeded(t.webView)
         initialPageLoads.remove(t.id)
         if current?.id == t.id { initialPageLoadingView.dismiss(animated: false) }
@@ -2370,6 +2379,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// installed before a late redirect can repaint chrome owned by a closed window.
     func beginWindowClosure() {
         guard !isClosing else { return }
+        gameMouseMode.stop()
         isClosing = true
         initialPageLoadingView.dismiss(animated: false)
         initialPageLoadingTab = nil
@@ -2464,6 +2474,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     }
 
     func closeTab(_ t: Tab) {
+        gameMouseMode.stop()
         guard let i = tabs.firstIndex(where: { $0.id == t.id }) else { return }
         if let partnerId = t.splitPartnerId, let partner = tabs.first(where: { $0.id == partnerId }) {
             partner.splitPartnerId = nil
@@ -4126,6 +4137,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
 
     func webView(_ w: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame == true { gameMouseMode.stopIf(using: w) }
         guard let url = navigationAction.request.url else {
             decisionHandler(.allow)
             return
@@ -5595,6 +5607,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
     /// Breeze sleep so the tab shows as sleeping in the sidebar and restores
     /// through the normal wake path when it is next selected.
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        gameMouseMode.stopIf(using: w)
         guard let t = tabs.first(where: { $0.webView === w }) else { return }
         initialPageLoads.remove(t.id)
         if current?.id == t.id { initialPageLoadingView.dismiss(animated: false) }
@@ -5647,6 +5660,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NST
         }
     }
     func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) {
+        gameMouseMode.stopIf(using: w)
         if current?.webView === w {
             removeWebAppOffer()
             updateLoadBar(for: w)

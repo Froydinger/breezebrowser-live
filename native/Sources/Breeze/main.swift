@@ -5,7 +5,13 @@ import AuthenticationServices
 import Carbon
 import CoreServices
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    weak var gameMouseMenuItem: NSMenuItem?
+    func menuWillOpen(_ menu: NSMenu) {
+        guard let item = gameMouseMenuItem, item.menu === menu else { return }
+        item.isHidden = activeBrowser?.gameMouseMode.supportsSelectedRoute() != true
+    }
+    @objc func toggleGameMouseMode() { activeBrowser?.gameMouseMode.toggleFromNativeUI() }
     var browsers: [BrowserController] = []
     var keyMonitor: Any?
     private var savedOpenTabsForTermination = false
@@ -45,6 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags.contains([.control, .shift]), !flags.contains(.command), !flags.contains(.option),
+               event.charactersIgnoringModifiers?.lowercased() == "m",
+               !event.isARepeat, let browser = self.activeBrowser, event.window === browser.window,
+               browser.gameMouseMode.supportsSelectedRoute() {
+                browser.gameMouseMode.toggleFromNativeUI()
+                return nil
+            }
             guard flags.contains(.command), let browser = self.activeBrowser, event.window === browser.window else { return event }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f":
@@ -158,11 +171,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for browser in browsers { browser.gameMouseMode.stop() }
         saveRestorableOpenTabs()
         savedOpenTabsForTermination = true
         return .terminateNow
     }
     func applicationWillTerminate(_ n: Notification) {
+        for browser in browsers { browser.gameMouseMode.stop() }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if !savedOpenTabsForTermination {
             saveRestorableOpenTabs()
@@ -319,7 +334,12 @@ viewMenu.addItem(mi("Toggle Sidebar", #selector(AppDelegate.toggleSidebar), "s")
 viewMenu.addItem(mi("Cycle Theme", #selector(AppDelegate.cycleTheme), "d", [.command, .shift]))
 viewMenu.addItem(.separator())
 viewMenu.addItem(mi("Free Up Memory", #selector(AppDelegate.freeUpMemory), "k", [.command, .shift]))
+let gameMouseItem = mi("Game Mouse Mode (Control–Shift–M)", #selector(AppDelegate.toggleGameMouseMode))
+gameMouseItem.isHidden = true
+viewMenu.addItem(gameMouseItem)
 viewItem.submenu = viewMenu
+delegate.gameMouseMenuItem = gameMouseItem
+viewMenu.delegate = delegate
 
 // History
 let histItem = NSMenuItem(); mainMenu.addItem(histItem)
