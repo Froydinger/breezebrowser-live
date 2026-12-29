@@ -8,7 +8,8 @@ import WebKit
 enum GameMouseRoute {
     static let origins: [String:String] = [
         "/play/highwire/": "https://highwire-chicago.froydinger.chatgpt.site",
-        "/play/lincoln-mall/": "https://the-dead-mall-lincoln-matteson.froydinger.chatgpt.site"
+        "/play/lincoln-mall/": "https://the-dead-mall-lincoln-matteson.froydinger.chatgpt.site",
+        "/play/blackwater-switchyard/": "https://blackwater-switchyard.froydinger.chatgpt.site"
     ]
     static func path(_ url: URL?) -> String? {
         guard let url, let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -17,6 +18,14 @@ enum GameMouseRoute {
               c.query == nil, c.fragment == nil,
               origins[c.percentEncodedPath] != nil else { return nil }
         return c.percentEncodedPath
+    }
+    static func permitsSecondaryClick(_ path: String?) -> Bool {
+        // This game consumes its own right-click view control. The native menu
+        // tracking observer remains the unconditional emergency release.
+        path == "/play/blackwater-switchyard/"
+    }
+    static func quartzPoint(_ appKitPoint: CGPoint, primaryTop: CGFloat) -> CGPoint {
+        CGPoint(x: appKitPoint.x, y: primaryTop - appKitPoint.y)
     }
     static func validDelta(_ x: Double, _ y: Double) -> Bool {
         x.isFinite && y.isFinite && abs(x) < 550 && abs(y) < 550
@@ -62,6 +71,7 @@ final class GameMouseMode {
     private var pendingY = 0.0
     private var cursorHidden = false
     private var disassociated = false
+    private var cursorAnchor: CGPoint?
     private var oldAcceptsMoved: Bool?
     private var notice: GameMouseNotice?
     private var lastCheck = Date.distantPast
@@ -143,13 +153,28 @@ final class GameMouseMode {
         }
     }
 
+    private func maintainCursorAnchor(_ view: WKWebView) -> Bool {
+        guard disassociated, nativeFocused(view), let anchor = cursorAnchor,
+              let window, let primary = NSScreen.screens.first else { return false }
+        // Keep the cursor at the original play-area point. A relative capture
+        // session cannot leak out to browser chrome; no global event tap.
+        let local = view.convert(window.convertPoint(fromScreen: anchor), from: nil)
+        guard view.bounds.contains(local) else { return false }
+        let actual = NSEvent.mouseLocation
+        guard hypot(actual.x-anchor.x, actual.y-anchor.y) > 1 else { return true }
+        return CGWarpMouseCursorPosition(GameMouseRoute.quartzPoint(anchor, primaryTop: primary.frame.maxY)) == .success
+    }
+
     private func startCapture(_ view: WKWebView) -> Bool {
         guard let window, nativeFocused(view), pointerInside(view), monitor == nil,
               !disassociated else { return false }
         // Supported foreground relative mouse input. Never request accessibility
         // or input-monitoring permissions; never install a global event tap.
+        let anchor = NSEvent.mouseLocation
         guard CGAssociateMouseAndMouseCursorPosition(0) == .success else { return false }
         disassociated = true
+        cursorAnchor = anchor
+        guard maintainCursorAnchor(view) else { return false }
         NSCursor.hide()
         cursorHidden = true
         oldAcceptsMoved = window.acceptsMouseMovedEvents
@@ -158,7 +183,12 @@ final class GameMouseMode {
             .rightMouseDragged, .otherMouseDragged, .keyDown, .flagsChanged, .leftMouseDown,
             .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self, weak view] event in
             guard let self, let view, self.capturing else { return event }
-            guard self.nativeFocused(view), event.window === window else { self.stop(); return event }
+            guard self.nativeFocused(view) else { self.stop(); return event }
+            let isMove = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
+            // During an explicit active capture the cursor must remain in the
+            // game view, even if AppKit initially routes a move outside it.
+            // Never intercept clicks/keys addressed to other windows.
+            guard isMove || event.window === window else { self.stop(); return event }
             if event.type == .keyDown {
                 if event.keyCode == 53 || event.modifierFlags.contains(.command) {
                     self.stop()
@@ -170,13 +200,15 @@ final class GameMouseMode {
             }
             switch event.type {
             case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+                guard self.maintainCursorAnchor(view) else { self.stop(); return event }
                 let x = Double(event.deltaX), y = Double(event.deltaY)
                 guard GameMouseRoute.validDelta(x,y) else { return nil }
                 self.pendingX = max(-1000, min(1000, self.pendingX + x))
                 self.pendingY = max(-1000, min(1000, self.pendingY + y))
                 return nil // Consume only local relative movement for this explicit session.
             case .rightMouseDown:
-                self.stop(); return event // Native or web context menus must not strand the cursor.
+                if !GameMouseRoute.permitsSecondaryClick(self.route) { self.stop() }
+                return event // The verified game handles secondary click; native menus still release capture.
             default:
                 return event
             }
@@ -201,6 +233,7 @@ final class GameMouseMode {
 
     private func tick() {
         guard let token = session, let view = webView, capturing, nativeFocused(view) else { stop(); return }
+        guard maintainCursorAnchor(view) else { stop(); return }
         guard !inFlight else { return }
         if Date().timeIntervalSince(lastCheck) >= 0.1 {
             lastCheck = Date()
@@ -260,6 +293,7 @@ final class GameMouseMode {
                 if disassociated { NSLog("Breeze Game Mouse Mode: macOS cursor association restoration failed") }
             }
         }
+        cursorAnchor = nil
         if cursorHidden { NSCursor.unhide(); cursorHidden = false }
         if let oldAcceptsMoved { window?.acceptsMouseMovedEvents = oldAcceptsMoved }
         oldAcceptsMoved = nil

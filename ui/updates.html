@@ -101,6 +101,10 @@
     const ic = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ICONS.shapes}</svg>`;
 
     const RELEASES = [
+      { v: '6.5.11', icon: 'shapes', title: 'Blackwater Game Mouse Mode', major: false, items: [
+        ['Play with relative camera movement', 'Click into a Blackwater match and press Control + Shift + M. Right click keeps its game action while Escape releases capture.'],
+        ['Keep the cursor in the game', 'Game Mouse Mode actively maintains the play-area cursor anchor during an explicitly started session. Leaving the game or window releases it.']
+      ] },
       { v: '6.5.10', icon: 'shapes', title: 'Game Mouse Mode for supported JGames titles', major: false, items: [
         ['Play with relative mouse movement', 'In a supported JGames title, click into the game and press Control + Shift + M or choose Game Mouse Mode in View.'],
         ['Stay in control', 'Press Escape to release. Breeze ends Game Mouse Mode when you leave the game, switch tabs or lose window focus. Ordinary browsing is unchanged.']

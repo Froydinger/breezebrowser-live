@@ -1,7 +1,7 @@
 import Foundation
 @main enum GameMouseModeRouteTests {
     static func main() {
-        let paths = ["/play/highwire/","/play/lincoln-mall/"]
+        let paths = ["/play/highwire/","/play/lincoln-mall/","/play/blackwater-switchyard/"]
         for path in paths {
             precondition(GameMouseRoute.path(URL(string:"https://jgames.live"+path)) == path)
             precondition(GameMouseRoute.path(URL(string:"https://jgames.live:443"+path)) == path)
@@ -19,6 +19,10 @@ import Foundation
             precondition(!GameMouseRoute.validDelta(value, 0))
             precondition(!GameMouseRoute.validDelta(0, value))
         }
+        precondition(GameMouseRoute.quartzPoint(CGPoint(x: -200, y: 900), primaryTop: 1000) == CGPoint(x: -200, y: 100))
+        precondition(GameMouseRoute.permitsSecondaryClick("/play/blackwater-switchyard/"))
+        precondition(!GameMouseRoute.permitsSecondaryClick("/play/highwire/"))
+        precondition(!GameMouseRoute.permitsSecondaryClick(nil))
         print("PASS: production route allowlist, spoofed origins, query/fragment, delta bounds")
     }
 }
